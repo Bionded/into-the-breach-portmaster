@@ -1,0 +1,44 @@
+{
+    "version": 4,
+    "name": "intothebreach.zip",
+    "items": [
+        "Into the Breach.sh",
+        "intothebreach"
+    ],
+    "items_opt": [],
+    "attr": {
+        "title": "Into the Breach",
+        "porter": [
+            "Bionded",
+            "0xAda.3",
+            "Shimon Albo"
+        ],
+        "desc": "Turn-based tactics on small eight-by-eight battlefields. Lead a squad of three mechs against the Vek, giant insects that burrow up from underground. Before you move, every Vek shows where it will strike, so each turn is a puzzle: push them aside, block them or turn them on each other before a city falls. If all is lost, one pilot escapes to another timeline and the fight begins again.",
+        "desc_md": null,
+        "inst": "Requires the macOS version from Steam. Copy \"Into the Breach.app\" to \"ports/intothebreach/gamedata\", then start the port. The README explains how to download it with Steam on any computer.",
+        "inst_md": null,
+        "genres": [
+            "strategy"
+        ],
+        "image": null,
+        "rtr": false,
+        "exp": false,
+        "runtime": [],
+        "store": [
+            {
+                "name": "Steam",
+                "gameurl": "https://store.steampowered.com/app/590380/Into_the_Breach/",
+                "developerurl": "https://store.steampowered.com/curator/6914384-Subset-Games/"
+            }
+        ],
+        "availability": "paid",
+        "reqs": [
+            "!lowres",
+            "power"
+        ],
+        "arch": [
+            "aarch64"
+        ],
+        "min_glibc": "2.29"
+    }
+}

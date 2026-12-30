@@ -1,0 +1,53 @@
+diff --git a/libcxx/include/__locale b/libcxx/include/__locale
+index 40f9a3f..d6f2dcc 100644
+--- a/libcxx/include/__locale
++++ b/libcxx/include/__locale
+@@ -422,22 +422,20 @@ public:
+     static const mask __regex_word = 1<<10;
+ #endif // defined(__BIONIC__)
+ #elif defined(__GLIBC__)
+-    typedef unsigned short mask;
+-    static const mask space  = _ISspace;
+-    static const mask print  = _ISprint;
+-    static const mask cntrl  = _IScntrl;
+-    static const mask upper  = _ISupper;
+-    static const mask lower  = _ISlower;
+-    static const mask alpha  = _ISalpha;
+-    static const mask digit  = _ISdigit;
+-    static const mask punct  = _ISpunct;
+-    static const mask xdigit = _ISxdigit;
+-    static const mask blank  = _ISblank;
+-#if defined(__mips__)
+-    static const mask __regex_word = static_cast<mask>(_ISbit(15));
+-#else
++    // Darwin ABI: the masks and the 32-bit table are inlined into Mach-O callers
++    // of ctype<char>::is, so they must be Apple's _CTYPE_* values, not glibc's.
++    typedef __uint32_t mask;
++    static const mask space  = 0x00004000;
++    static const mask print  = 0x00040000;
++    static const mask cntrl  = 0x00000200;
++    static const mask upper  = 0x00008000;
++    static const mask lower  = 0x00001000;
++    static const mask alpha  = 0x00000100;
++    static const mask digit  = 0x00000400;
++    static const mask punct  = 0x00002000;
++    static const mask xdigit = 0x00010000;
++    static const mask blank  = 0x00020000;
+     static const mask __regex_word = 0x80;
+-#endif
+ #elif defined(_LIBCPP_MSVCRT_LIKE)
+     typedef unsigned short mask;
+     static const mask space  = _SPACE;
+diff --git a/libcxx/src/locale.cpp b/libcxx/src/locale.cpp
+index 6b45427..037976f 100644
+--- a/libcxx/src/locale.cpp
++++ b/libcxx/src/locale.cpp
+@@ -1106,7 +1106,7 @@ extern "C" const int ** __ctype_tolower_loc();
+ extern "C" const int ** __ctype_toupper_loc();
+ #endif
+ 
+-#ifdef _LIBCPP_PROVIDES_DEFAULT_RUNE_TABLE
++#if defined(_LIBCPP_PROVIDES_DEFAULT_RUNE_TABLE) || defined(__GLIBC__) // Darwin masks, see <__locale>
+ const ctype<char>::mask*
+ ctype<char>::classic_table() noexcept
+ {

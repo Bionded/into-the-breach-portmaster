@@ -1,0 +1,54 @@
+name: Report a bug
+description: The port does not start, looks wrong, runs slowly or crashes
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please check "Troubleshooting" in INSTALL.md first. **Never attach game files.**
+  - type: input
+    id: device
+    attributes:
+      label: Handheld
+      placeholder: Anbernic RG35XX SP
+    validations:
+      required: true
+  - type: input
+    id: firmware
+    attributes:
+      label: Firmware and version
+      placeholder: KNULLI Scarab 2026-05-11
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Port version
+      description: The name of the release you installed
+      placeholder: 1.2.93
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What did you do, and what happened?
+      description: Does it happen every time? Have you changed any settings?
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log files
+      description: |
+        Copy these before you start the game again, because each start empties log.txt. Drag them into this field:
+        1. `log.txt` in `ports/intothebreach`
+        2. `error.txt` and `log.txt` in `ports/intothebreach/conf/Library/Application Support/IntoTheBreach`
+        3. The file starting with `device_info_` (see INSTALL.md for its location)
+    validations:
+      required: true
+  - type: checkboxes
+    id: own
+    attributes:
+      label: The game
+      options:
+        - label: I use my own copy of the game, the macOS version from Steam
+          required: true

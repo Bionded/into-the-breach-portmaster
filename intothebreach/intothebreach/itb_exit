@@ -1,0 +1,5 @@
+#!/bin/bash
+# Stands in for the game: PortMaster's exit shortcut ends this process, then the launcher lets the game save and quit.
+# It waits without starting a program: with little memory free, even a "sleep" can make the kernel end the game.
+exec {never}<> <(:)
+while [ -d /proc/$PPID ]; do read -rt 2 -u "$never"; [ $? -gt 128 ] || sleep 2; done

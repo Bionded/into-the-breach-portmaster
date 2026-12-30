@@ -1,0 +1,46 @@
+diff --git a/src/eh_frame.c b/src/eh_frame.c
+index 3996131..5a659df 100644
+--- a/src/eh_frame.c
++++ b/src/eh_frame.c
+@@ -1170,21 +1170,29 @@ int eh_frame_register_macho(void* mh, uintptr_t slide)
+ 	/* Register with __register_frame for older unwinder path (GCC <15 / glibc <2.35) */
+ 	{
+ 		void (*reg_frame)(const void *) = dlsym(RTLD_DEFAULT, "__register_frame");
+-		if (reg_frame) {
++		void (*reg_table)(const void *) = dlsym(RTLD_DEFAULT, "__register_frame_table");
++		/* Both tables go in as one object. libgcc expects objects not to overlap: before GCC 13
++		 * it searches only the one with the highest start at or below the pc, so as an object of
++		 * its own the native table hides all synthetic FDEs behind its start. The hook does not
++		 * help: libgcc searches only the synthetic table through a header with absolute pointers.
++		 * libgcc reads a table up to a zero word, which the native one does not have itself. */
++		static const void* tables[3];
++		int has_native = native_eh_frame && native_eh_frame_size > 0;
++		uint32_t after_native = 1;
++		if (has_native && (uintptr_t)native_eh_frame + native_eh_frame_size + 4 <= macho_text_end)
++			memcpy(&after_native, native_eh_frame + native_eh_frame_size, 4);
++		if (reg_table && after_native == 0) {
++			tables[0] = ehf_buf;
++			tables[1] = native_eh_frame;
++			reg_table(tables);
++			fprintf(stderr, "eh_frame: registered %d synthetic FDEs and native __eh_frame (%zu bytes) as one table\n",
++			        fdes_emitted, native_eh_frame_size);
++		} else if (reg_frame) {
+ 			reg_frame(ehf_buf);
+ 			fprintf(stderr, "eh_frame: registered %d synthetic FDEs via __register_frame\n",
+ 			        fdes_emitted);
+-			/* The native section has no zero terminator; GCC 13+ libgcc parses registered
+-			 * tables eagerly and runs off its end. Where the _dl_find_object hook exists it
+-			 * serves the native FDEs from the merged .eh_frame_hdr, so register only without it. */
+-			if (native_eh_frame && native_eh_frame_size > 0 &&
+-			    dlsym(RTLD_NEXT, "_dl_find_object")) {
+-				fprintf(stderr, "eh_frame: native __eh_frame left to the _dl_find_object hook\n");
+-			} else if (native_eh_frame && native_eh_frame_size > 0) {
+-				reg_frame(native_eh_frame);
+-				fprintf(stderr, "eh_frame: registered native __eh_frame (%zu bytes) via __register_frame\n",
+-				        native_eh_frame_size);
+-			}
++			if (has_native)
++				fprintf(stderr, "eh_frame: WARNING: native __eh_frame not registered (no zero word after it)\n");
+ 		} else {
+ 			fprintf(stderr, "eh_frame: WARNING: __register_frame not found\n");
+ 		}

@@ -1,0 +1,14 @@
+#!/bin/bash
+# After "Continue" the game has no save until the next step. Meanwhile the old one is saveData.lua.continue (see
+# src/itb_macos_shim.c). If the last session ended there, or while the next save was being written, put it back.
+# usage: restore_save <folder with profile_*>
+for KEPT in "$1"/profile_*/saveData.lua.continue; do
+  SAVE="${KEPT%.continue}"
+  [ -f "$KEPT" ] || continue
+  if [ ! -s "$KEPT" ] || [ -s "$SAVE" ] || [ -s "$SAVE.backup" ]; then
+    rm -f "$KEPT" # out of date
+  else
+    mv -f "$KEPT" "$SAVE" && echo "The last session ended without a save, so the previous one was restored: $SAVE"
+  fi
+done
+exit 0

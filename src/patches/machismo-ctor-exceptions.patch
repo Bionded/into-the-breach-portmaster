@@ -1,0 +1,63 @@
+diff --git a/src/resolver.c b/src/resolver.c
+index 4124131..760aa24 100644
+--- a/src/resolver.c
++++ b/src/resolver.c
+@@ -593,6 +593,36 @@ static int ctor_has_stack_params(const char* name)
+ 	return (float_count > 8 || int_count > 7);
+ }
+ 
++/* Unwind info for the whole pool. A constructor may throw (std::locale(name) does),
++ * and without an FDE for the adapter's frame the unwinder stops here and the
++ * process ends in std::terminate instead of the caller's catch block.
++ * Every adapter has the same frame, and an exception can only pass at its blr,
++ * so one FDE with one fixed rule covers them all: CFA = sp + 16, x30 at CFA - 16. */
++static struct ctor_unwind {
++	uint32_t cie_length, cie_id;
++	uint8_t cie[16];        /* version, "", code align 4, data align -8, RA x30, rules */
++	uint32_t fde_length, fde_cie_offset;
++	uint64_t pc_begin, pc_range;
++	uint32_t terminator;
++} __attribute__((packed, aligned(8))) ctor_unwind = {
++	.cie_length = 20,
++	.cie = { 1, 0, 4, 0x78, 30, 0x0c, 31, 16, 0x80 | 30, 2 }, /* def_cfa sp,16; offset x30,2 */
++	.fde_length = 20,
++	.fde_cie_offset = 28,
++};
++
++static void register_ctor_unwind(void)
++{
++	void (*reg_frame)(const void*) = dlsym(RTLD_DEFAULT, "__register_frame");
++	if (!reg_frame) {
++		fprintf(stderr, "resolver: WARNING: __register_frame not found, constructors must not throw\n");
++		return;
++	}
++	ctor_unwind.pc_begin = (uintptr_t)ctor_tramp_pool;
++	ctor_unwind.pc_range = ctor_tramp_capacity;
++	reg_frame(&ctor_unwind);
++}
++
+ /* Create an ABI adapter trampoline that saves/restores x0 around the call */
+ static uintptr_t wrap_ctor_for_apple_abi(uintptr_t real_addr)
+ {
+@@ -608,6 +638,7 @@ static uintptr_t wrap_ctor_for_apple_abi(uintptr_t real_addr)
+ 			ctor_tramp_pool = NULL;
+ 			return real_addr; /* fall back to unwrapped */
+ 		}
++		register_ctor_unwind();
+ 	}
+ 
+ 	if (ctor_tramp_used + sizeof(struct ctor_abi_trampoline) > ctor_tramp_capacity) {
+@@ -1367,7 +1398,12 @@ static int open_dylibs(struct resolver_state* rs)
+ 		}
+ 
+ 		/* Try to dlopen the Linux .so */
+-		de->handle = dlopen(m->so_path, RTLD_LAZY | RTLD_GLOBAL);
++		/* machismo itself (and many GL drivers) bring libstdc++, which comes first in
++		 * the global scope. libc++ must throw through its own libc++abi, or typed
++		 * catch blocks in Mach-O code do not recognise the exception. */
++		const char* base = strrchr(m->so_path, '/');
++		int own_scope = strncmp(base ? base + 1 : m->so_path, "libc++", 6) == 0;
++		de->handle = dlopen(m->so_path, RTLD_LAZY | RTLD_GLOBAL | (own_scope ? RTLD_DEEPBIND : 0));
+ 		if (!de->handle) {
+ 			fprintf(stderr, "resolver: dylib[%d] '%s' → '%s' — dlopen FAILED: %s\n",
+ 					de->ordinal, de->name, m->so_path, dlerror());

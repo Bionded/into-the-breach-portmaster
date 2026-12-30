@@ -1,0 +1,43 @@
+diff --git a/src/machismo.c b/src/machismo.c
+index 6aa3aaa..acd4a85 100644
+--- a/src/machismo.c
++++ b/src/machismo.c
+@@ -357,19 +357,27 @@ int main(int argc, char** argv, char** envp)
+ 					struct segment_command_64 *dseg = (struct segment_command_64*)dlc;
+ 					if (dseg->maxprot & VM_PROT_EXECUTE) {
+ 						uint32_t *code = (uint32_t*)(dseg->vmaddr + mdi->slide);
+-						size_t cnt = dseg->vmsize / 4;
+ 						mprotect(code, dseg->vmsize, PROT_READ | PROT_WRITE | PROT_EXEC);
+-						for (size_t dj = 0; dj < cnt; dj++) {
+-							if ((code[dj] & 0x3FFFFC00) == 0x38BFC000) {
+-								code[dj] = (code[dj] & 0xC00003FF) | 0x08DFFC00;
+-								dfix++;
++						/* Code sections only: constants and strings in __TEXT can
++						 * look like LSE/RCPC instructions (as in the main exe). */
++						struct section_64 *dsect = (struct section_64*)(dseg + 1);
++						for (uint32_t ds = 0; ds < dseg->nsects; ds++, dsect++) {
++							if (!(dsect->flags & (S_ATTR_SOME_INSTRUCTIONS | S_ATTR_PURE_INSTRUCTIONS)))
++								continue;
++							uint32_t *dcode = (uint32_t*)(dsect->addr + mdi->slide);
++							size_t cnt = dsect->size / 4;
++							for (size_t dj = 0; dj < cnt; dj++) {
++								if ((dcode[dj] & 0x3FFFFC00) == 0x38BFC000) {
++									dcode[dj] = (dcode[dj] & 0xC00003FF) | 0x08DFFC00;
++									dfix++;
++								}
++							}
++							if (dylib_lse_cur) {
++								int ln = isa_emul_patch(dcode, dsect->size,
++								                        &dylib_lse_cur, dylib_lse_end);
++								dln += ln;
++								lse_total += ln;
+ 							}
+-						}
+-						if (dylib_lse_cur) {
+-							int ln = isa_emul_patch(code, dseg->vmsize,
+-							                        &dylib_lse_cur, dylib_lse_end);
+-							dln += ln;
+-							lse_total += ln;
+ 						}
+ 						mprotect(code, dseg->vmsize, native_prot(dseg->initprot));
+ 						__builtin___clear_cache((char*)code, (char*)code + dseg->vmsize);

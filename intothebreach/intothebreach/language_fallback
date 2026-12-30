@@ -1,0 +1,12 @@
+#!/bin/bash
+# If the last start ended before the menu in another language than English (for lack of memory, for example), the next one would end
+# there too, and the language can only be changed in the game. So go back to English and print what to tell the player.
+# The launcher empties the game's log.txt before each start; the game writes "Running Game" into it when the menu comes.
+# usage: language_fallback <folder with settings.lua>
+SETTINGS="$1/settings.lua"
+LOG="$1/log.txt"
+[ -f "$LOG" ] && [ -f "$SETTINGS" ] || exit 0
+grep -q "Running Game" "$LOG" && exit 0
+grep -qE '\["language"\] = ([2-9]|1[0-9])' "$SETTINGS" || exit 0 # 0 and 1 are English
+sed -i -E 's/(\["language"\] = )[0-9]+/\10/' "$SETTINGS" || exit 0
+echo "The game closed before reaching the menu last time, so it now starts in English. You can change the language again in Options."

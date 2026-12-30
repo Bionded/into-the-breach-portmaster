@@ -1,0 +1,103 @@
+#!/bin/bash
+# Finds the game in a folder and tells whether this port can play it. Changes nothing.
+# usage: check_game <gamedata folder>
+# Exit code 0: yes, 2: probably, but this version was not tested. The first line is then the folder with the game's
+# MacOS, Frameworks and Resources. 1: no. For 1 and 2 the other lines are a message for the player.
+DATA=$1
+NEED_MB=${NEED_MB:-20} # for saves, settings and the log
+TESTED_VERSION=1.2.93 # Steam, macOS. A release's tag must begin with it
+TESTED=51491f0dca4c547173f7244fe60a902e108acc98f5343720beba57a6d34e9561 # its program
+TESTED_FILES=633 # in its Resources
+TESTED_BYTES=538519692 # all of them together
+WHERE="\"Into the Breach.app\" from Steam's macOS version to ports/intothebreach/gamedata"
+
+shopt -s nullglob nocaseglob
+# <file> <offset> <length>: bytes as hex
+hex() { od -An -tx1 -j "$2" -N "$3" "$1" 2>/dev/null | tr -d ' \n'; }
+# stat first: BusyBox' "wc -c" reads the whole file, 0.5 GB in all.
+size() { stat -Lc %s "$1" 2>/dev/null || wc -c 2>/dev/null < "$1" | tr -d ' '; }
+
+# <program or library>: true if it is not one, or shorter than its head says. A file for several processors (cafebabe) lists its
+# parts, 20 bytes each: two numbers for the processor, place, size, alignment. A file for one processor is only known by its head.
+cut_off() {
+	local h i n have
+	h=$(hex "$1" 0 8)
+	case "$h" in
+	cffaedfe*) return 1 ;;
+	cafebabe0000000[1-9]) n=${h#cafebabe} ;;
+	*) return 0 ;;
+	esac
+	h=$(hex "$1" 8 $((n * 20))); have=$(size "$1")
+	for ((i = 0; i < n; i++)); do
+		[ ${#h} -ge $((i * 40 + 32)) ] && [ "$have" -ge $((0x${h:i * 40 + 16:8} + 0x${h:i * 40 + 24:8})) ] || return 0
+	done
+	return 1
+}
+
+# <folder with MacOS, Frameworks, Resources>: sets R to the exit code and M to the message
+check() {
+	local bin="$1/MacOS/Into the Breach" arm= broken= h i f n sum
+	R=1
+	# Mach-O: one program for arm64 (cffaedfe, processor 0c000001), or a file with several (cafebabe, count, 20 bytes each).
+	# Only a head that is there and names other processors is GOG's version. Empty, too short or zeros: a copy that was interrupted.
+	h=$(hex "$bin" 0 8)
+	case "$h" in
+	cffaedfe0c000001) arm=1 ;;
+	c[ef]faedfe????????) ;;
+	cafebabe0000000[1-9])
+		for ((i = 0; i < ${h#cafebabe}; i++)); do
+			case "$(hex "$bin" $((8 + i * 20)) 4)" in 0100000c) arm=1 ;; ????????) ;; *) broken=1 ;; esac
+		done ;;
+	*) broken=1 ;;
+	esac
+	[ -n "$arm$broken" ] || { M="This macOS version has no ARM build, like the one from GOG. Only Steam's macOS version has one. Please copy $WHERE."; return; }
+	[ -n "$arm" ] || { M="The game files are incomplete: ${bin##*/} is damaged. Please copy $WHERE again."; return; }
+	for f in Resources/resource.dat Frameworks/libfmod.dylib Frameworks/libfmodstudio.dylib; do
+		[ -s "$1/$f" ] || { M="The game files are incomplete: ${f##*/} is missing. Please copy $WHERE again."; return; }
+	done
+	for f in "MacOS/Into the Breach" Frameworks/libfmod.dylib Frameworks/libfmodstudio.dylib; do
+		! cut_off "$1/$f" || { M="The game files are incomplete: ${f##*/} is damaged. Please copy $WHERE again."; return; }
+	done
+	sum=$(sha256sum "$bin"); sum=${sum%% *}
+	[ "$sum" = "$TESTED" ] || { R=2; M="This is not the tested version of the game (Steam, macOS, $TESTED_VERSION), so it may not work. The README explains how to get the right one. Starting anyway."; return; }
+	# Was the copy interrupted? Sizes of the large files, number of all files, then all bytes.
+	for f in data.dat=4 resource.dat=355249205 music.bank=136557504 sfx.bank=22460000 ambience.bank=9669376; do
+		[ "$(size "$1/Resources/${f%=*}")" = "${f#*=}" ] || { M="The game files are incomplete: ${f%=*} is missing or damaged. Please copy $WHERE again."; return; }
+	done
+	n=$(find "$1/Resources" -type f ! -name '.*' | wc -l)
+	[ "$n" -ge $TESTED_FILES ] || { M="The game files are incomplete: only $((n)) of $TESTED_FILES files were found. Please copy $WHERE again."; return; }
+	# Smaller in all: a small file is cut off, or the player changed one. So only a warning. No sum if stat knows no -c.
+	n=$(find -L "$1/Resources" -type f ! -name '.*' -exec stat -Lc %s {} + 2>/dev/null | awk '{ s += $1 } END { printf "%d", s }')
+	[ "${n:-0}" -eq 0 ] || [ "$n" -ge $TESTED_BYTES ] || { R=2; M="Some game files are smaller than expected. If the game does not work, please copy $WHERE again. Starting anyway."; return; }
+	R=0 M=
+}
+
+BEST=1 GAME= WHY=
+# Wherever the player put it: the app itself, in other folders (Steam's depot folder), or only what is in it.
+# macOS adds small files named "._...", they do not match.
+while IFS= read -r f; do
+	check "${f%/*/*}"
+	if [ -z "$WHY$GAME" ] || [ $R -eq 0 ] || { [ $R -eq 2 ] && [ $BEST -eq 1 ]; }; then BEST=$R GAME=${f%/*/*} WHY=$M; fi
+	[ $BEST -eq 0 ] && break
+done < <(find "$DATA" -maxdepth 10 -type f -ipath '*/MacOS/Into the Breach' 2>/dev/null)
+
+if [ -z "$GAME" ]; then
+	# In Steam's depot folders too, like the app. Not macOS's "._..." files.
+	any() { [ -n "$(find "$DATA" -maxdepth 8 ! -name '._*' "$@" 2>/dev/null)" ]; }
+	archives=("$DATA"/*.zip "$DATA"/*.7z "$DATA"/*.rar "$DATA"/*.dmg "$DATA"/*.tar*)
+	if any -type d -iname 'Into the Breach.app'; then WHY="The game files are incomplete: the program itself is missing. Please copy $WHERE again."
+	elif any ! -type d '(' -iname Breach -o -iname 'into_the_breach*.sh' ')' || any -type d -iname linux_x64; then WHY="This is the Linux version of the game. This port needs the macOS version from Steam. Please copy $WHERE."
+	elif any -iname '*.pkg'; then WHY="This is GOG's macOS installer, which has no ARM build. Only Steam's macOS version has one. Please copy $WHERE."
+	elif any ! -type d -iname '*.exe'; then WHY="This is the Windows version of the game. This port needs the macOS version from Steam. Please copy $WHERE."
+	elif [ ${#archives[@]} -gt 0 ]; then WHY="The game is still in an archive. Please unpack it on your computer, then copy $WHERE."
+	else WHY="The game files are missing. Please copy $WHERE. The README explains how to get it."; fi
+fi
+if [ $BEST -ne 1 ]; then
+	free=$(df -Pk "$DATA" 2>/dev/null | awk 'NR == 2 { print int($4 / 1024) }')
+	if [ -n "$free" ] && [ "$free" -lt "$NEED_MB" ]; then
+		BEST=1 WHY="The SD card is full: only $free MB free, but the game needs $NEED_MB MB for its saves. Please free up some space and try again."
+	fi
+fi
+[ $BEST -eq 1 ] || echo "$GAME"
+[ -z "$WHY" ] || echo "$WHY"
+exit $BEST
