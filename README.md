@@ -28,8 +28,8 @@ Controls and settings are in the [player's README](intothebreach/README.md).
 |--|--|--|
 | Anbernic RG35XX SP | KNULLI Scarab | 57-60, 47-54 in rain |
 | TrimUI Brick | muOS 2612 | 51-60 |
-| Mangmi Air X | ROCKNIX 20261201 | 96-103 without framecap|
-| GKD Pixel 2 | KNULLI Scarab | 20-32 |
+| Mangmi Air X | ROCKNIX 20261201 | 60 |
+| GKD Pixel 2 (set "Analog sticks" to No) | KNULLI Scarab | 20-32, 18-22 in rain |
 
 These are frames per second in the missions I tried; others may differ.
 
@@ -56,10 +56,11 @@ resolution, and `ITB_NO_FBO=1` turns off the framebuffer object.
 
 ## How it works
 
-- [`Into the Breach.sh`](intothebreach/Into%20the%20Breach.sh) checks the game files with [`check_game`](intothebreach/intothebreach/check_game), applies the settings and starts the game.
+- [`Into the Breach.sh`](intothebreach/Into%20the%20Breach.sh) checks the game files with [`check_game`](intothebreach/intothebreach/check_game), shows the settings screen and starts the game.
 - [machismo](https://github.com/bmdhacks/machismo) loads the macOS program into a Linux process. [`dylib_map.conf`](src/dylib_map.conf) maps Apple's libraries to Linux ones.
 - [`itb_macos_shim.c`](src/itb_macos_shim.c) fills the gaps: threads, character tables, sound through SDL2, and a [stand-in for Steam's library](#what-the-steam-stand-in-does).
 - [`scale.c`](src/scale.c) scales the image to the screen, [`pace.c`](src/pace.c) limits the frame rate, and [`fonts.c`](src/fonts.c) loads fonts on demand to save memory.
+- [`input.c`](src/input.c) swaps the face buttons if the player wants that, and makes the menu button the stick click on handhelds without sticks.
 - [`itb_settings.c`](src/itb_settings.c) is the settings screen, and [`settings.c`](src/settings.c) reads and writes the settings file.
 - [gl4es](https://github.com/ptitSeb/gl4es) translates OpenGL to OpenGL ES where the firmware only has the latter.
 - [`patches`](src/patches) contains the changes to machismo, gl4es and libc++. [`build.sh`](src/build.sh) pins the exact versions.

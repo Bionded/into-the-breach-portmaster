@@ -17,14 +17,14 @@ You also need a handheld with 1 GB of memory, a screen of at least 640x480 and a
 
 [INSTALL.md](../INSTALL.md) lists the folders for each firmware and helps if something goes wrong or your handheld has no Wi-Fi.
 
-The first time, a settings screen appears. Press the bottom or right face button to play right away.
+The first time, a settings screen appears. Press the bottom or right face button to play right away. **On the GKD Pixel 2**, set "Analog sticks" to No first.
 
 ## Controls
 
 | Button | Menus | Map | Mission |
 |--|--|--|--|
-| D-pad, handhelds without sticks | Navigate | Move the pointer | Move one tile per press |
-| D-pad, handhelds with sticks | Navigate | Show tooltips for the top bar | Jump from unit to unit |
+| D-pad, "Analog sticks" set to No | Navigate | Move the pointer | Move one tile per press |
+| D-pad, "Analog sticks" set to Yes | Navigate | Show tooltips for the top bar | Jump from unit to unit |
 | Left stick | Navigate | Move the pointer | Move the cursor to any tile |
 | A | Confirm | Open a region, start a mission | Select, move, fire |
 | B | Back | Back | Cancel |
@@ -41,14 +41,14 @@ The first time, a settings screen appears. Press the bottom or right face button
 
 - **Holding L1 always shows unit info**, even when the game does not display the hint. In missions it is labelled "Info" at the top of the screen, but in French, German,
   Russian, Portuguese, Spanish and Swedish the game hides that hint at 1024x768 because there is no room. This also applies to 640x480 screens, where the game renders at 1024x768.
-- On the map, L1 and R1 only show tooltips on handhelds without sticks, although the screen shows a D-pad there.
+- On the map, L1 and R1 only show tooltips if "Analog sticks" is set to No, although the screen shows a D-pad there.
 
 ### Which button is A?
 
 **The game always shows Xbox button names.** A is the button that confirms and B is the one that cancels, whatever is printed on them. The table above uses the
-same names. Which physical button is A depends on your system, unless you choose it yourself with the "Confirm button" setting:
+same names. Which physical button is A depends on your system:
 
-| System, with the setting on automatic | Button that confirms |
+| System, with "Confirm button" set to Standard | Button that confirms |
 |--|--|
 | KNULLI | bottom button, labelled B |
 | KNULLI with "SWITCH A/B and X/Y" on for ports | right button, labelled A |
@@ -61,26 +61,29 @@ same names. Which physical button is A depends on your system, unless you choose
 The labels above are for handhelds with A on the right. On those, if the bottom button confirms, the game's A means the button labelled B, B means A, X means Y and Y means X.
 If the right button confirms, the game's button names match the labels.
 
+If you prefer it the other way round, set "Confirm button" to Swapped: A and B change places, and so do X and Y.
+
 ## Settings
 
 Most settings are in the game's own Options menu. The port adds its own settings screen, which appears before the game the first time you start it.
 
 - **To open it again, hold R2 while the port starts**, and let go when the screen appears.
 - Use up and down to select a setting, and left and right to change it. Press Start at any time to start the game.
-- "Confirm button": press the button you want to use to confirm. Until you choose one, both the bottom and the right button confirm on this screen.
+- "Confirm button": press the button you want to use to confirm. On this screen, both the bottom and the right button always work.
+- "Analog sticks" shows what your system reports. Choose No if the D-pad should move the pointer. The GKD Pixel 2 has no sticks but reports some, so set it to No there.
 
 The same settings are in the text file `ports/intothebreach/conf/port_settings.txt`. Changes to the file take effect the next time you start the game, and any comments you add are kept.
 The first column shows the defaults, which are also used if a value is not valid.
 
 | Line | Values | What it does |
 |--|--|--|
-| `confirm_button=auto` | `auto`, `bottom`, `right` | The face button that confirms, by position. The other one cancels, and X and Y are swapped to match. `auto` keeps the system's layout |
+| `confirm_button=standard` | `standard`, `swapped` | `standard` keeps the system's button layout. `swapped` makes A and B change places, and X and Y too |
+| `sticks=auto` | `auto`, `on`, `off` | Whether the handheld has analog sticks. `auto` uses what the system reports. With `off`, the D-pad moves the pointer on the maps and one tile per press in missions, and the menu button shows the turn order |
 | `fps=60` | `60`, `30`, `off` | Limits the frames per second. `30` saves battery and looks steadier on handhelds that can hold 30 but not 60. The game runs at the same speed; only the enemy's turn takes slightly longer |
 | `show_fps=off` | `off`, `on` | Shows the frames per second as a small number at the edge of the screen |
 | `fps_position=7` | `1` to `9` except `5` | Where that number appears, laid out like a number pad: `7` is the top left, `3` the bottom right. In the corners it can cover buttons or text; `6` covers the least |
 | `pointer_speed=auto` | `auto`, or `0.5` to `3` | Pointer speed on the maps. `1` is the game's own speed. `auto` is 1.25 on large screens where the image is enlarged, and 1 on all others |
 | `text=auto` | `auto`, `large`, `normal` | Size of text and panels, see below. The settings screen only shows this if it makes a difference on your screen |
-| `dpad_pointer=auto` | `auto`, `on`, `off` | Whether the D-pad moves the pointer on the maps. `auto` turns this on for handhelds without sticks. Only available in the file. Use `on` if your handheld has no stick and the pointer does not move |
 
 **Text size:** the game does not enlarge its text on large screens, so the port can render at a lower resolution and enlarge the image. `auto` does this if text becomes at
 least a quarter larger: at 1920x1080, text is 1.5 times as large. `large` does it on every screen larger than the game needs, and `normal` never does. On small screens, such as
@@ -90,7 +93,7 @@ least a quarter larger: at 1920x1080, text is 1.5 times as large. `large` does i
 
 - **Tested** on the Anbernic RG35XX SP and the GKD Pixel 2 with KNULLI, the TrimUI Brick with muOS and the Mangmi Air X with ROCKNIX. Other handhelds may work.
 - **Speed:** in the missions I tried, the Mangmi Air X held 60 frames per second, the TrimUI Brick ran at 51-60, the RG35XX SP at 57-60 (47-54 in rain) and the GKD Pixel 2
-  at 20-32. `fps=30` was steady on the TrimUI Brick and the RG35XX SP, but the GKD Pixel 2 does not always reach 30.
+  at 20-32 (18-22 in rain). `fps=30` was steady on the TrimUI Brick and the RG35XX SP, but the GKD Pixel 2 does not always reach 30.
 - **Game version:** made for 1.2.93. Other versions start after a warning, but without the port's in-game changes. For example, the D-pad may not move the pointer.
 - **Saves:** "Continue" removes the saved run until the game saves again. The port keeps a copy and restores it at the next start if the game crashed or the battery ran out.
   A run you lost or abandoned stays lost.
@@ -102,6 +105,11 @@ least a quarter larger: at 1920x1080, text is 1.5 times as large. `large` does i
 
 The reason is the processor, not the store. This port runs the game's own build for ARM processors, and only Steam's macOS version includes one. GOG's macOS version is for Intel
 processors only, and the Linux versions from both stores are for Intel and AMD processors.
+
+## Compile
+
+The source code of my own parts, all patches and the build script are in `intothebreach/src`. To build the package, clone [the repository](https://github.com/Bionded/into-the-breach-portmaster) and
+run `./package.sh` on an x86_64 computer with Docker, zip, python3 and an internet connection. `src/build.sh` names the exact versions of machismo, gl4es and libc++.
 
 ## Credits and licences
 
@@ -117,12 +125,11 @@ Large parts of this port's own code and texts were written with an AI assistant 
 |--|--|
 | This port's own code and texts, Copyright (C) 2026 Bionded, including `libitb_macos_shim.so` and `itb_settings` | GPL-3.0 |
 | machismo (`itb.aarch64`, `libsystem_shim.so`) | GPL-3.0 |
-| libc++ and libc++abi | Apache-2.0 with LLVM exception |
+| libc++ | Apache-2.0 with LLVM exception |
+| libc++abi | Apache-2.0 with LLVM exception |
 | gl4es | MIT |
 | stb_truetype (in `itb_settings`) | MIT or public domain |
 | DejaVu fonts (settings screen) | Bitstream Vera and Arev licence |
 | The launcher's basic structure, from PortMaster's script template | MIT |
 | Ideas from 0xAda.3's `itb_patches` (none of its code is included) | MIT |
 | The game art in `screenshot.png` and `cover.png` | Subset Games, all rights reserved. Not covered by the licences above |
-
-The source code of my own parts, all patches and the build script are in `intothebreach/src`.

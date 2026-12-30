@@ -24,9 +24,9 @@ cp "$PORT/Into the Breach.sh" "$S/"; cp -r "$PORT/intothebreach" "$S/"
 D=$S/intothebreach
 # PortMaster's installed layout: the port's descriptions are in the port's folder.
 cp "$PORT/port.json" "$PORT/gameinfo.xml" "$D/"
-# Both guides lie side by side there, and the README has the port's name: their links to each other follow.
-sed 's|](\.\./INSTALL\.md|](INSTALL.md|g' "$PORT/README.md" >"$D/intothebreach.md"
-sed 's|](intothebreach/README\.md|](intothebreach.md|g' "$HERE/INSTALL.md" >"$D/INSTALL.md"
+# Both guides lie side by side there: their links to each other follow.
+sed 's|](\.\./INSTALL\.md|](INSTALL.md|g' "$PORT/README.md" >"$D/README.md"
+sed 's|](intothebreach/README\.md|](README.md|g' "$HERE/INSTALL.md" >"$D/INSTALL.md"
 for f in cover.png screenshot.png; do [ ! -f "$PORT/$f" ] || cp "$PORT/$f" "$D/"; done
 for f in itb.aarch64 itb_settings fonts machismo.conf dylib_map.conf libs gl4es.aarch64; do cp -r "$BIN/$f" "$D/"; done
 mv "$D/fonts/LICENSE.dejavu.txt" "$D/licenses/"

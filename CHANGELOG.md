@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.2.93-2
+
+**If you update from 1.2.93:** the settings screen opens once more, because two settings have changed. Your saves, game files and other settings are kept.
+
+- **Confirm button** is now Standard (your system's layout) or Swapped, and starts as Standard again. If the wrong button confirms, press the one you want on that line.
+- **GKD Pixel 2:** set "Analog sticks" to No, or the D-pad will not move the pointer. If you have already closed the screen, hold R2 while the port starts to open it again.
+
+**Changes**
+
+- New setting "Analog sticks": choose No to move the pointer with the D-pad. It replaces `dpad_pointer` in the settings file, and your choice there is carried over
+- A shorter launcher, closer to PortMaster's template
+
 ## 1.2.93
 
 The first release, for version 1.2.93 of the game.

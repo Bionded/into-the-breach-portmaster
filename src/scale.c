@@ -19,6 +19,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "input.h"
 #include "pace.h"
 #include "scale.h"
 
@@ -167,6 +168,7 @@ int SDL_PollEvent(union event *e)
 	}
 	int r = real(e);
 	while (r && pace_event(e)) r = real(e); /* our own button combination */
+	if (r) input_event(e);
 	if (!r || !vw) return r;
 	if (e->type == EV_WINDOW && (e->win.id == WIN_RESIZED || e->win.id == WIN_SIZE_CHANGED)) {
 		e->win.w = vw; e->win.h = vh;

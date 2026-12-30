@@ -5,10 +5,12 @@
 #include <sys/stat.h>
 static int bad;
 static void ok(const char *what, int is) { printf("%s: %s\n", is ? "ok" : "FAILED", what); bad |= !is; }
-static void reset(int w, int h, const char *system) { settings = (struct settings){ 60, 0, TEXT_AUTO, 0, 7, CONFIRM_AUTO }; screen_init(w, h, system); }
-static void keys(const char *s) /* u d l r, a: lower, b: right button */
+static void reset(int w, int h) { settings = (struct settings){ .fps = 60, .fps_position = 7 }; screen_init(w, h); }
+static const char *value(enum row r) { static char s[128]; return shown_value(r, s, sizeof s); }
+static int sticks(int yes, const char *file) { return !strcmp(value(STICKS), yes ? "Yes" : "No") && !strcmp(file_value(STICKS), file); }
+static void keys(const char *s) /* u d l r, and the buttons A and B */
 {
-	for (; *s; s++) press(*s == 'u' ? K_UP : *s == 'd' ? K_DOWN : *s == 'l' ? K_LEFT : *s == 'r' ? K_RIGHT : *s == 'a' ? K_LOWER_BUTTON : K_RIGHT_BUTTON);
+	for (; *s; s++) press(*s == 'u' ? K_UP : *s == 'd' ? K_DOWN : *s == 'l' ? K_LEFT : *s == 'r' ? K_RIGHT : *s == 'a' ? K_A : K_B);
 }
 static char *slurp(const char *path)
 {
@@ -32,14 +34,27 @@ static void picture(const char *folder, const char *name)
 
 int main(int argc, char **argv)
 {
-	reset(640, 480, "right");
-	ok("one press starts, lower button", press(K_LOWER_BUTTON) == 1); ok("one press starts, right button", press(K_RIGHT_BUTTON) == 1);
+	reset(640, 480);
+	ok("one press starts, A", press(K_A) == 1); ok("one press starts, B", press(K_B) == 1);
 	ok("nothing changed by that", screen.changed == 0);
-	keys("d"); ok("OK button: the pressed one", press(K_RIGHT_BUTTON) == 0 && settings.confirm == CONFIRM_RIGHT);
-	keys("a"); ok("OK button: the other one", settings.confirm == CONFIRM_BOTTOM && screen.row == BUTTON);
-	keys("db"); ok("then the right one goes back", screen.row == START && settings.fps == 60 && press(K_RIGHT_BUTTON) == 0);
-	ok("and the lower one starts", press(K_LOWER_BUTTON) == 1);
-	keys("dd"); ok("Start starts anywhere", screen.row == FPS && press(K_START) == 1);
+	keys("d"); ok("confirm button: standard", !strcmp(value(BUTTON), "Standard") && !strcmp(file_value(BUTTON), "standard"));
+	ok("B pressed: swapped", press(K_B) == 0 && settings.swapped && !strcmp(value(BUTTON), "Swapped") && !strcmp(file_value(BUTTON), "swapped"));
+	keys("b"); ok("B again: still", settings.swapped); keys("a"); ok("A pressed: standard", !settings.swapped && screen.row == BUTTON);
+	keys("l"); ok("left: swapped", settings.swapped); keys("r"); ok("right: standard", !settings.swapped);
+	for (int i = 0; i < 2; i++) { /* the screen can be used with either button, whatever is chosen */
+		reset(640, 480); settings.swapped = i;
+		ok("either button starts", press(K_A) == 1 && press(K_B) == 1);
+		keys("ddda"); ok("either button changes, A", settings.fps == 0); keys("b"); ok("either button changes, B", settings.fps == 30);
+	}
+	for (int found = 0; found < 2; found++) {
+		setenv("ANALOG_STICKS", found ? "2" : "0", 1);
+		reset(640, 480); keys("dd");
+		ok("sticks: as detected", screen.row == STICKS && sticks(found, "auto") && !screen.changed);
+		keys("r"); ok("sticks: the other one", sticks(!found, found ? "off" : "on"));
+		keys("l"); ok("sticks: and back, chosen now", sticks(found, found ? "on" : "off"));
+		keys("a"); ok("sticks: with A", sticks(!found, found ? "off" : "on")); keys("b"); ok("sticks: with B", sticks(found, found ? "on" : "off"));
+	}
+	reset(640, 480); keys("ddd"); ok("Start starts anywhere", screen.row == FPS && press(K_START) == 1);
 	keys("r"); ok("60, off", settings.fps == 0); keys("r"); ok("off, 30", settings.fps == 30); keys("ll"); ok("30, off, 60", settings.fps == 60);
 	keys("d"); ok("frame rate", screen.row == SHOW); keys("d"); ok("no place while it is off", screen.row == SPEED);
 	keys("ura"); ok("on, and off with OK", screen.row == SHOW && !settings.show_fps); keys("ad"); ok("its place when on", screen.row == PLACE);
@@ -51,21 +66,23 @@ int main(int argc, char **argv)
 	settings.speed = 1.3; keys("l"); ok("or 1.25", !strcmp(file_value(SPEED), "1.25")); settings.speed = 3; ok("3", !strcmp(file_value(SPEED), "3"));
 	settings.speed = 0.55; ok("0.55", !strcmp(file_value(SPEED), "0.55"));
 	keys("d"); ok("640x480: no text size, back at the start", screen.row == START); keys("u"); ok("and up to the last line", screen.row == SPEED);
-	reset(1024, 768, "right"); ok("1024x768: no text size", !visible(TEXT) && screen.auto_speed == 1);
-	reset(1280, 720, "right"); ok("1280x720: no text size", !visible(TEXT));
-	reset(1920, 1080, "bottom"); ok("1920x1080: text size", visible(TEXT) && screen.auto_speed == 1.25);
+	reset(1024, 768); ok("1024x768: no text size", !visible(TEXT) && screen.auto_speed == 1);
+	reset(1280, 720); ok("1280x720: no text size", !visible(TEXT));
+	reset(1920, 1080); ok("1920x1080: text size", visible(TEXT) && screen.auto_speed == 1.25);
 	keys("ur"); ok("text: normal", screen.row == TEXT && !strcmp(file_value(TEXT), "normal"));
 
 	/* the file */
 	char path[] = "/tmp/screen_test.XXXXXX";
 	close(mkstemp(path)); setenv("ITB_SETTINGS", path, 1);
-	const char *mine = "# mine\nfps = 30 # battery\nother=1\nconfirm_button=right\n";
+	const char *mine = "# mine\nfps = 30 # battery\nother=1\nconfirm_button=swapped\n";
 	FILE *f = fopen(path, "wb"); fputs(mine, f); fclose(f);
-	settings_load(); screen_init(640, 480, "bottom");
-	ok("the player's values are shown", settings.fps == 30 && settings.confirm == CONFIRM_RIGHT);
+	settings_load(); screen_init(640, 480);
+	ok("the player's values are shown", settings.fps == 30 && settings.swapped);
 	char before[8192]; strcpy(before, slurp(path)); ok("their lines stay", !strncmp(before, mine, strlen(mine)));
 	save(); ok("nothing changed: the same file", !strcmp(slurp(path), before));
-	keys("ddl"); save(); ok("off, the comment stays", strstr(slurp(path), "# mine\nfps = off # battery\nother=1\nconfirm_button=right\n") != NULL);
+	keys("dddl"); save(); ok("off, the comment stays", strstr(slurp(path), "# mine\nfps = off # battery\nother=1\nconfirm_button=swapped\n") != NULL);
+	ok("sticks: not touched, not frozen", strstr(slurp(path), "\nsticks=auto\n") != NULL);
+	setenv("ANALOG_STICKS", "2", 1); screen_init(640, 480); keys("ddr"); save(); ok("sticks: changed, written", strstr(slurp(path), "\nsticks=off\n") != NULL);
 	remove(path);
 
 	/* the pictures: every line, every value */
@@ -76,9 +93,9 @@ int main(int argc, char **argv)
 		const char *folder = argc > 2 && *argv[2] ? argv[2] : NULL;
 		if (argc > 3 && (unsigned)atoi(argv[3]) != i) continue;
 		pic.w = size[i][0]; pic.h = size[i][1]; pic.px = malloc((size_t)pic.w * (size_t)pic.h * 4);
-		reset(pic.w, pic.h, "right"); cut_off = 0; draw(); picture(folder, "start");
+		reset(pic.w, pic.h); cut_off = 0; draw(); picture(folder, "start");
 		for (int all = 0; all < 2; all++) {
-			reset(pic.w, pic.h, "right"); settings.show_fps = all; settings.confirm = all ? CONFIRM_BOTTOM : CONFIRM_AUTO;
+			reset(pic.w, pic.h); settings.show_fps = all; settings.swapped = all;
 			for (int r = START; r < ROWS; r++) {
 				if (!visible((enum row)r)) continue;
 				screen.row = (enum row)r; draw();

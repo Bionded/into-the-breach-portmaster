@@ -47,8 +47,8 @@ If the console does not open, try `steam://nav/console`. If Steam refuses the do
 | The game is not in Ports | Restart the handheld. On KNULLI, you can also use Game Settings, Update Gamelists |
 | Black screen for more than two minutes | Press Select + Start, or hold the power button. Then report a bug |
 | Back in the menu without a message | Read `log.txt`. If there is none, PortMaster is missing or the `intothebreach` folder is in the wrong place |
-| The wrong button confirms | Hold R2 while the port starts and change "Confirm button" |
-| The pointer does not move on the island map | Set `dpad_pointer=on` in `ports/intothebreach/conf/port_settings.txt` |
+| The wrong button confirms | Hold R2 while the port starts and press the button you want on the line "Confirm button" |
+| The pointer does not move on the island map (GKD Pixel 2 and other handhelds without sticks) | Hold R2 while the port starts and set "Analog sticks" to No |
 | The game is slow or uneven | Set "Frame limit" to 30. This makes it steadier, not faster |
 | The image is sideways (GKD Pixel 2) | Update KNULLI to Scarab (2026-05) or newer |
 
@@ -64,6 +64,6 @@ Copy these **before you start the game again**, because each start empties `log.
 
 Your saves and settings are in `ports/intothebreach/conf`. Back up this folder first.
 
-- **Update:** install the new zip the same way as before. Your game files, saves and settings are kept.
+- **Update:** install the new zip the same way as before. Your game files, saves and settings are kept. After an update from 1.2.93 the settings screen opens once, because two settings have changed.
 - **Manual update on a Mac:** Finder's "Replace" **deletes your saves and the game**. Choose "Merge", or use PortMaster instead.
 - **Remove:** in PortMaster, choose Manage Ports, "Into the Breach", Uninstall. This also deletes the game files and saves.

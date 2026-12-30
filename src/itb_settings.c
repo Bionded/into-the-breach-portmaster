@@ -3,8 +3,8 @@
  *   itb_settings         shows it. The launcher does that at the first start, and when R2 is held while the port starts.
  *   itb_settings r2      asks whether R2 is held: watches the pads until its standard input is closed, exit code 0 if it was seen.
  *   itb_settings message <text> <seconds>   shows a message of the launcher, until then or until a button is pressed. Exit code 0: it was shown.
- * The launcher gives SDL a mapping in which "a" is the lower and "b" the right face button, whatever the firmware says, and in
- * ITB_SYSTEM_CONFIRM which of them confirms without a choice of the player (bottom or right).
+ * The pad has the firmware's own mapping here. A and B, the lower and the right face button in either order, do the same on this
+ * screen, so it can be used whichever of them confirms.
  * Whatever goes wrong in here, the game starts: the launcher does not look at the exit code.
  * Modelled on the option list of the PortMaster port of The Binding of Isaac: Rebirth. No code of it is in here.
  */
@@ -29,18 +29,17 @@
 
 /* ---- The list ---- */
 
-enum row { START, BUTTON, FPS, SHOW, PLACE, SPEED, TEXT, ROWS };
-enum key { K_UP, K_DOWN, K_LEFT, K_RIGHT, K_LOWER_BUTTON, K_RIGHT_BUTTON, K_START };
+enum row { START, BUTTON, STICKS, FPS, SHOW, PLACE, SPEED, TEXT, ROWS };
+enum key { K_UP, K_DOWN, K_LEFT, K_RIGHT, K_A, K_B, K_START };
 
 static struct screen {
 	enum row row;
 	int text_matters;            /* 0: "text" changes nothing on a screen of this size */
 	double auto_speed;           /* what pointer_speed=auto is here */
-	enum confirm system_confirm; /* what confirm_button=auto is here; CONFIRM_AUTO: not known */
 	unsigned changed;            /* a bit for each row */
 } screen;
 
-static void screen_init(int w, int h, const char *system_confirm)
+static void screen_init(int w, int h)
 {
 	int aw = w, ah = h, lw = w, lh = h, nw = w, nh = h;
 	scale_pick(w, h, TEXT_AUTO, &aw, &ah); scale_pick(w, h, TEXT_LARGE, &lw, &lh); scale_pick(w, h, TEXT_NORMAL, &nw, &nh);
@@ -48,7 +47,6 @@ static void screen_init(int w, int h, const char *system_confirm)
 	if (settings.text == TEXT_LARGE) aw = lw;
 	if (settings.text == TEXT_NORMAL) aw = nw;
 	if (w > aw) screen.auto_speed = 1.25; /* ENLARGED_SPEED in itb_macos_shim.c */
-	if (system_confirm) screen.system_confirm = strcmp(system_confirm, "bottom") ? CONFIRM_RIGHT : CONFIRM_BOTTOM;
 }
 static int visible(enum row r) { return r == PLACE ? settings.show_fps : r == TEXT ? screen.text_matters : 1; }
 
@@ -62,7 +60,8 @@ static void change(int by)
 {
 	static const int fps[] = { 30, 60, 0 }, places[] = { 7, 8, 9, 6, 3, 2, 1, 4 }; /* once around the screen */
 	switch (screen.row) {
-	case BUTTON: settings.confirm = (enum confirm)step((const int[]){ CONFIRM_AUTO, CONFIRM_BOTTOM, CONFIRM_RIGHT }, 3, settings.confirm, by); break;
+	case BUTTON: settings.swapped = !settings.swapped; break;
+	case STICKS: settings.sticks = settings_has_sticks() ? STICKS_OFF : STICKS_ON; break;
 	case FPS: settings.fps = step(fps, 3, settings.fps, by); break;
 	case SHOW: settings.show_fps = !settings.show_fps; break;
 	case PLACE: settings.fps_position = step(places, 8, settings.fps_position, by); break;
@@ -89,12 +88,10 @@ static int press(enum key k)
 		return 0;
 	}
 	if (screen.row == BUTTON) { /* the one that is pressed is the choice */
-		settings.confirm = k == K_LOWER_BUTTON ? CONFIRM_BOTTOM : CONFIRM_RIGHT;
+		settings.swapped = k == K_B;
 		screen.changed |= 1u << BUTTON;
 		return 0;
 	}
-	/* Without a choice both are OK, with one the other goes back to the first line. */
-	if (settings.confirm != CONFIRM_AUTO && (settings.confirm == CONFIRM_BOTTOM) != (k == K_LOWER_BUTTON)) { screen.row = START; return 0; }
 	if (screen.row == START) return 1;
 	change(1);
 	return 0;
@@ -104,7 +101,8 @@ static const char *file_value(enum row r)
 {
 	static char s[16];
 	switch (r) {
-	case BUTTON: return settings.confirm == CONFIRM_BOTTOM ? "bottom" : settings.confirm == CONFIRM_RIGHT ? "right" : "auto";
+	case BUTTON: return settings.swapped ? "swapped" : "standard";
+	case STICKS: return settings.sticks == STICKS_ON ? "on" : settings.sticks == STICKS_OFF ? "off" : "auto";
 	case FPS: return settings.fps == 30 ? "30" : settings.fps ? "60" : "off";
 	case SHOW: return settings.show_fps ? "on" : "off";
 	case PLACE: snprintf(s, sizeof s, "%d", settings.fps_position); return s;
@@ -118,7 +116,7 @@ static const char *file_value(enum row r)
 }
 static void save(void)
 {
-	static const char *const name[ROWS] = { NULL, "confirm_button", "fps", "show_fps", "fps_position", "pointer_speed", "text" };
+	static const char *const name[ROWS] = { NULL, "confirm_button", "sticks", "fps", "show_fps", "fps_position", "pointer_speed", "text" };
 	for (int r = START + 1; r < ROWS; r++) if (screen.changed & 1u << r) settings_save(name[r], file_value((enum row)r));
 	screen.changed = 0;
 }
@@ -127,7 +125,7 @@ static void save(void)
 
 typedef uint32_t color;
 enum { BACK = 0x0f1420, PANEL = 0x1a2233, EDGE = 0x3d4c66, BRIGHT = 0xf2f4f8, DIM = 0x9fb0c8, MARK = 0xffc83d, DARK = 0x10141d };
-enum { W = 640, H = 480, LEFT = 24, ROW_Y = 66, ROW_H = 40, HELP_Y = 356, HELP_H = 72, VALUE_X = 316, VALUE_W = 286 };
+enum { W = 640, H = 480, LEFT = 24, ROW_Y = 66, ROW_H = 36, HELP_Y = 356, HELP_H = 72, VALUE_X = 316, VALUE_W = 286 };
 static struct { color *px; int w, h; double unit, x0, y0; } pic;
 static stbtt_fontinfo font[2]; /* normal, bold */
 static int cut_off; /* texts that did not fit; for the test */
@@ -155,7 +153,6 @@ static void box(double x, double y, double w, double h, double r, double line, c
 			dot(i, j, c, a);
 		}
 }
-static void circle(double x, double y, double r, double line, color c) { box(x - r, y - r, 2 * r, 2 * r, r, line, c); }
 static void arrow(double x, double y, double s, int right, color c)
 {
 	double u = pic.unit, X = pic.x0 + x * u, Y = pic.y0 + y * u;
@@ -225,13 +222,6 @@ static void paragraph(double size, double x, double y, double max, int lines, do
 	}
 }
 
-/* The four face buttons, so that nobody has to think about letters. */
-static void draw_buttons(double x, double y, enum confirm on, color c)
-{
-	circle(x, y - 9, 5, 1.5, EDGE); circle(x - 9, y, 5, 1.5, EDGE);
-	circle(x, y + 9, 5.5, on == CONFIRM_BOTTOM ? 0 : 1.5, on == CONFIRM_BOTTOM ? c : DIM);
-	circle(x + 9, y, 5.5, on == CONFIRM_RIGHT ? 0 : 1.5, on == CONFIRM_RIGHT ? c : DIM);
-}
 static void draw_place(double x, double y, int place, color c)
 {
 	int col = (place - 1) % 3, row = 2 - (place - 1) / 3;
@@ -240,10 +230,10 @@ static void draw_place(double x, double y, int place, color c)
 }
 static const char *shown_value(enum row r, char *s, size_t n)
 {
-	enum confirm c = settings.confirm ? settings.confirm : screen.system_confirm;
 	const char *a = NULL;
 	switch (r) {
-	case BUTTON: a = T[!c ? T_AUTO : (settings.confirm ? T_LOWER : T_AUTO_LOWER) + (c == CONFIRM_RIGHT)]; break;
+	case BUTTON: a = T[settings.swapped ? T_SWAPPED : T_STANDARD]; break;
+	case STICKS: a = T[settings_has_sticks() ? T_YES : T_NO]; break;
 	case FPS: a = settings.fps ? file_value(r) : T[T_OFF]; break;
 	case SHOW: a = settings.show_fps ? T[T_ON] : T[T_OFF]; break;
 	case PLACE: a = T[T_PLACE_1 + settings.fps_position - 1]; break;
@@ -290,13 +280,11 @@ static void draw(void)
 		text(on, 21, LEFT + 12 + (r == PLACE ? 18 : 0), m, 0, VALUE_X - LEFT - 16 - (r == PLACE ? 18 : 0), on ? BRIGHT : DIM, T[T_ROW + r]);
 		double left = VALUE_X + 16, right = VALUE_X + VALUE_W - 16, icon = 46; /* room for a small picture */
 		if (on) { arrow(left - 6, m, 8, 0, MARK); arrow(right + 6, m, 8, 1, MARK); }
-		if (r == BUTTON) { draw_buttons(right - 26, m, settings.confirm ? settings.confirm : screen.system_confirm, MARK); }
 		if (r == PLACE) { draw_place(right - 26, m, settings.fps_position, MARK); }
 		text(1, 21, (left + right - icon) / 2, m, 1, right - left - icon - 8, on ? MARK : BRIGHT, shown_value((enum row)r, s, sizeof s));
 		y += ROW_H;
 	}
 	const char *help = T[T_HELP + screen.row];
-	if (screen.row == START && settings.confirm) help = T[settings.confirm == CONFIRM_BOTTOM ? T_HELP_START_LOWER : T_HELP_START_RIGHT];
 	paragraph(18, LEFT + 4, HELP_Y + 12, W - 2 * LEFT - 8, 3, 23, BRIGHT, help);
 	box(LEFT, HELP_Y + HELP_H, W - 2 * LEFT, 1.5, 0, 0, EDGE);
 	text(0, 16, W / 2.0, 444, 1, W - 2 * LEFT, DIM, T[T_KEYS]);
@@ -397,7 +385,7 @@ static int show(const char *message, Uint32 ms)
 	SDL_Rect screen_size;
 	if (!ren || SDL_GetDisplayBounds(0, &screen_size) || !load_fonts("fonts")) { fprintf(stderr, "itb_settings: %s\n", SDL_GetError()); return 1; }
 	settings_load();
-	screen_init(screen_size.w, screen_size.h, getenv("ITB_SYSTEM_CONFIRM"));
+	screen_init(screen_size.w, screen_size.h);
 	struct sigaction act = { .sa_handler = on_signal };
 	sigaction(SIGTERM, &act, NULL); sigaction(SIGINT, &act, NULL); sigaction(SIGHUP, &act, NULL);
 
@@ -435,8 +423,8 @@ static int show(const char *message, Uint32 ms)
 				case SDL_CONTROLLER_BUTTON_DPAD_DOWN: k = K_DOWN; break;
 				case SDL_CONTROLLER_BUTTON_DPAD_LEFT: k = K_LEFT; break;
 				case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: k = K_RIGHT; break;
-				case SDL_CONTROLLER_BUTTON_A: k = K_LOWER_BUTTON; break;
-				case SDL_CONTROLLER_BUTTON_B: k = K_RIGHT_BUTTON; break;
+				case SDL_CONTROLLER_BUTTON_A: k = K_A; break;
+				case SDL_CONTROLLER_BUTTON_B: k = K_B; break;
 				case SDL_CONTROLLER_BUTTON_START: k = K_START; break;
 				default: break;
 			} else if (e.type == SDL_CONTROLLERBUTTONUP) {

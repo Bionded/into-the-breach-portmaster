@@ -39,7 +39,7 @@ ninja -C "$W/b-libcxx" -j "${JOBS:-3}" cxx cxxabi
 # A name of its own, so that it can be told from other ports with machismo.
 cp "$W/b-machismo/machismo" "$OUT/itb.aarch64"; cp "$SRC"/*.conf "$OUT/"
 cp -L "$W/b-machismo/libsystem_shim.so" "$W/b-libcxx/lib/libc++.so.1" "$W/b-libcxx/lib/libc++abi.so.1" "$OUT/libs/"
-$TC/bin/$T-gcc -O2 -g -Wall -Wextra -I/opt/dep/include -shared -fPIC -o "$OUT/libs/libitb_macos_shim.so" "$SRC/itb_macos_shim.c" "$SRC/scale.c" "$SRC/pace.c" "$SRC/fonts.c" "$SRC/settings.c" \
+$TC/bin/$T-gcc -O2 -g -Wall -Wextra -I/opt/dep/include -shared -fPIC -o "$OUT/libs/libitb_macos_shim.so" "$SRC/itb_macos_shim.c" "$SRC/scale.c" "$SRC/pace.c" "$SRC/fonts.c" "$SRC/settings.c" "$SRC/input.c" \
 	-L/opt/dep/lib -Wl,--allow-shlib-undefined -Wl,--no-as-needed "$OUT/libs/libsystem_shim.so" -lSDL2 -lGL -ldl -Wl,-rpath,'$ORIGIN'
 # The settings screen before the game. SCALE_TEST: of scale.c only the choice of the size.
 $TC/bin/$T-gcc -O2 -Wall -Wextra -DSCALE_TEST -I/opt/dep/include -o "$OUT/itb_settings" "$SRC/itb_settings.c" "$SRC/settings.c" "$SRC/scale.c" -L/opt/dep/lib -Wl,--allow-shlib-undefined -lSDL2 -lm

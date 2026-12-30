@@ -1,15 +1,17 @@
 /*
- * The player's settings: lines "name=value" in the file ITB_SETTINGS. The file is made here at the first start. One from an older package
- * gets the lines it lacks, each with its comment; the player's own lines and comments always stay.
+ * The player's settings: lines "name=value" in the file ITB_SETTINGS. The file is made here at the first start. Lines
+ * missing from it are added, each with its comment; the player's own lines and comments always stay. A file of the release
+ * 1.2.93 is brought up to date, see upgrade().
  */
 #define _GNU_SOURCE
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 #include "settings.h"
 
-struct settings settings = { 60, 0, TEXT_AUTO, 0, 7, CONFIRM_AUTO };
+struct settings settings = { .fps = 60, .fps_position = 7 };
 
 static const struct { const char *name, *line; } known[] = {
 	{ "fps",
@@ -32,15 +34,15 @@ static const struct { const char *name, *line; } known[] = {
 	  "#   4   6    left,                right\n"
 	  "#   1 2 3    bottom left, bottom, bottom right\n"
 	  "fps_position=7\n" },
-	{ "confirm_button", /* the launcher reads it too, and does the work */
-	  "# The button that confirms, by position: bottom, right, or auto (the system's layout).\n"
-	  "# The other one cancels, and X and Y are swapped to match. Restart the game after a change.\n"
+	{ "confirm_button",
+	  "# Which button confirms: standard (the system's layout) or swapped (A and B change places, and so do X and Y).\n"
 	  "# The game always shows Xbox button names: A is the button that confirms, whatever is printed on it.\n"
-	  "confirm_button=auto\n" },
-	{ "dpad_pointer", /* only the launcher reads it */
-	  "# Move the pointer on the maps with the D-pad: on, off, or auto (only on handhelds without sticks).\n"
-	  "# Use on if your handheld has no stick and the pointer does not move. Restart the game after a change.\n"
-	  "dpad_pointer=auto\n" },
+	  "# Restart the game after a change.\n"
+	  "confirm_button=standard\n" },
+	{ "sticks",
+	  "# Does the handheld have analog sticks: on, off, or auto (what the system reports).\n"
+	  "# Use off if the D-pad should move the pointer on the maps. Restart the game after a change.\n"
+	  "sticks=auto\n" },
 };
 enum { KNOWN = sizeof known / sizeof *known };
 
@@ -71,7 +73,7 @@ static double number(const char *s)
 
 void settings_parse(const char *file, struct settings *s)
 {
-	*s = (struct settings){ 60, 0, TEXT_AUTO, 0, 7, CONFIRM_AUTO };
+	*s = (struct settings){ .fps = 60, .fps_position = 7 };
 	for (const char *p = file; *p; p = next_line(p)) {
 		for (int i = 0; i < KNOWN; i++) {
 			const char *v = value_of(p, known[i].name);
@@ -98,22 +100,92 @@ void settings_parse(const char *file, struct settings *s)
 				ok = w[0] >= '1' && w[0] <= '9' && w[0] != '5' && !w[1];
 				s->fps_position = ok ? w[0] - '0' : 7;
 			} else if (i == 5) {
-				s->confirm = !strcasecmp(w, "bottom") ? CONFIRM_BOTTOM : !strcasecmp(w, "right") ? CONFIRM_RIGHT : CONFIRM_AUTO;
-				ok = s->confirm != CONFIRM_AUTO || !strcasecmp(w, "auto");
+				s->swapped = !strcasecmp(w, "swapped");
+				ok = s->swapped || !strcasecmp(w, "standard");
 			} else {
-				ok = !strcasecmp(w, "on") || !strcasecmp(w, "off") || !strcasecmp(w, "auto");
+				s->sticks = !strcasecmp(w, "on") ? STICKS_ON : !strcasecmp(w, "off") ? STICKS_OFF : STICKS_AUTO;
+				ok = s->sticks != STICKS_AUTO || !strcasecmp(w, "auto");
 			}
 			if (!ok) dprintf(2, "itb_settings: \"%s\" is not a valid value for %s, using the default\n", w, known[i].name);
 		}
 	}
 }
 
-char *settings_complete(const char *file)
+static int sticks_found(void)
 {
+	const char *n = getenv("ANALOG_STICKS");
+	char *end;
+	if (!n || !*n) return 1;
+	long found = strtol(n, &end, 10);
+	return *end || found > 0;
+}
+int settings_has_sticks(void)
+{
+	return settings.sticks == STICKS_AUTO ? sticks_found() : settings.sticks == STICKS_ON;
+}
+
+static int value_is(const char *v, const char *word)
+{
+	size_t n = strlen(word);
+	while (*v == ' ' || *v == '\t') v++;
+	return !strncasecmp(v, word, n) && strchr(" \t\r\n#", v[n]); /* finds the end of the text too */
+}
+static const char *last_value(const char *file, const char *name)
+{
+	const char *last = NULL;
+	for (const char *p = file, *v; *p; p = next_line(p)) if ((v = value_of(p, name))) last = v;
+	return last;
+}
+/* s with its first "from" replaced; frees s */
+static char *replaced(char *s, const char *from, const char *to)
+{
+	char *at = s ? strstr(s, from) : NULL, *out;
+	if (!at || !(out = malloc(strlen(s) + strlen(to) + 1))) return s;
+	sprintf(out, "%.*s%s%s", (int)(at - s), s, to, at + strlen(from));
+	free(s);
+	return out;
+}
+/* Settings of the release 1.2.93: dpad_pointer=on is sticks=off now and the other way round. confirm_button=bottom and right
+ * depended on the system's layout and cannot be translated: they become standard. Its comments for the two are replaced. */
+static char *upgrade(const char *file)
+{
+	static const char old_confirm[] =
+		"# The button that confirms, by position: bottom, right, or auto (the system's layout).\n"
+		"# The other one cancels, and X and Y are swapped to match. Restart the game after a change.\n"
+		"# The game always shows Xbox button names: A is the button that confirms, whatever is printed on it.\n";
+	static const char old_dpad[] =
+		"# Move the pointer on the maps with the D-pad: on, off, or auto (only on handhelds without sticks).\n"
+		"# Use on if your handheld has no stick and the pointer does not move. Restart the game after a change.\n";
+	char *s = strdup(file), *t, comment[512];
+	const char *v = s ? last_value(s, "confirm_button") : NULL;
+	if (v && (value_is(v, "auto") || value_is(v, "bottom") || value_is(v, "right"))) {
+		if (!(t = settings_with(s, "confirm_button", "standard"))) return s;
+		free(s);
+		snprintf(comment, sizeof comment, "%.*s", (int)(strstr(known[5].line, "\nconfirm_button=") + 1 - known[5].line), known[5].line);
+		s = replaced(t, old_confirm, comment);
+	}
+	v = s ? last_value(s, "dpad_pointer") : NULL;
+	if (v && !last_value(s, "sticks")) {
+		if (!(t = settings_with(s, "dpad_pointer", value_is(v, "on") ? "off" : value_is(v, "off") ? "on" : "auto"))) return s;
+		free(s);
+		snprintf(comment, sizeof comment, "%.*s", (int)(strstr(known[6].line, "\nsticks=") + 1 - known[6].line), known[6].line);
+		s = replaced(t, old_dpad, comment);
+		for (const char *p = s; *p; p = next_line(p)) { /* the new name is shorter */
+			char *at = (char *)p + strspn(p, " \t");
+			if (value_of(p, "dpad_pointer")) { memcpy(at, "sticks", 6); memmove(at + 6, at + 12, strlen(at + 12) + 1); }
+		}
+	}
+	return s;
+}
+
+char *settings_complete(const char *old)
+{
+	char *file = upgrade(old);
+	if (!file) return NULL;
 	size_t n = strlen(file), room = n + 2;
 	for (int i = 0; i < KNOWN; i++) room += strlen(known[i].line);
 	char *out = malloc(room);
-	if (!out) return NULL;
+	if (!out) { free(file); return NULL; }
 	strcpy(out, file);
 	for (int i = 0; i < KNOWN; i++) {
 		int found = 0;
@@ -122,6 +194,7 @@ char *settings_complete(const char *file)
 		if (*out && out[strlen(out) - 1] != '\n') strcat(out, "\n");
 		strcat(out, known[i].line);
 	}
+	free(file);
 	return out;
 }
 
@@ -150,6 +223,32 @@ char *settings_with(const char *file, const char *name, const char *value)
 	return out;
 }
 
+/* ---- The game's own settings.lua ---- */
+
+static const char TILE[] = "[\"dpad_select\"]";
+char *settings_tile(const char *lua, int want, int *last)
+{
+	const char *at = strstr(lua, TILE), *brace = strchr(lua, '{');
+	int now = 0;
+	if (at) {
+		at += strlen(TILE);
+		at += strspn(at, " \t");
+		if (*at++ != '=') return NULL;
+		at += strspn(at, " \t");
+		if ((*at != '0' && *at != '1') || isalnum((unsigned char)at[1]) || at[1] == '.') return NULL;
+		now = *at - '0';
+	}
+	if (!at && *last < 0) *last = 0; /* nobody has written it yet */
+	if (now == want) { *last = want; return NULL; }
+	if (now != *last || !brace) return NULL; /* the player's own choice */
+	char *out = malloc(strlen(lua) + 32);
+	if (!out) return NULL;
+	if (at) { strcpy(out, lua); out[at - lua] = (char)('0' + want); }
+	else sprintf(out, "%.*s\n%s = %d, %s", (int)(brace + 1 - lua), lua, TILE, want, brace + 1);
+	*last = want;
+	return out;
+}
+
 #ifndef SETTINGS_TEST
 static char *read_all(const char *path)
 {
@@ -160,14 +259,16 @@ static char *read_all(const char *path)
 	return s;
 }
 /* A new file takes the place of the old one, so that an empty battery cannot leave half of it. */
-static void write_all(const char *path, const char *s)
+static int write_all(const char *path, const char *s)
 {
 	char tmp[4096];
 	snprintf(tmp, sizeof tmp, "%s.new", path);
 	FILE *f = fopen(tmp, "wb");
 	int ok = f && fputs(s, f) >= 0;
 	if (f && fclose(f)) ok = 0;
-	if (!ok || rename(tmp, path)) dprintf(2, "itb_settings: %s was not saved: %m\n", path);
+	if (ok && !rename(tmp, path)) return 1;
+	dprintf(2, "itb_settings: %s was not saved: %m\n", path);
+	return 0;
 }
 
 void settings_load(void)
@@ -186,6 +287,27 @@ void settings_save(const char *name, const char *value)
 	char *old = path ? read_all(path) : NULL, *all = old ? settings_with(old, name, value) : NULL;
 	if (all && strcmp(all, old)) write_all(path, all);
 	free(old); free(all);
+}
+void settings_game(void)
+{
+	const char *home = getenv("MACHISMO_HOME");
+	char path[4096], mark[4096], s[128];
+	int want = !settings_has_sticks();
+	if (!home) return;
+	snprintf(path, sizeof path, "%s/Library/Application Support/IntoTheBreach/settings.lua", home);
+	snprintf(mark, sizeof mark, "%s/tile_select", home); /* what the port wrote last */
+	if (access(path, F_OK)) {
+		snprintf(s, sizeof s, "Settings = { [\"fullscreen\"] = 1, [\"large_font\"] = 1, %s = %d, }\n", TILE, want);
+		if (write_all(path, s)) write_all(mark, want ? "1\n" : "0\n");
+		return;
+	}
+	char *old = read_all(mark), *lua = read_all(path);
+	int before = old && (*old == '0' || *old == '1') ? *old - '0' : -1, last = before;
+	/* 1.2.93 kept no such note. Where the player says that there are no sticks, 0 is only the game's default. */
+	if (last < 0 && settings.sticks == STICKS_OFF) last = 0;
+	char *new = lua ? settings_tile(lua, want, &last) : NULL;
+	if ((!new || write_all(path, new)) && last != before) write_all(mark, last ? "1\n" : "0\n");
+	free(old); free(lua); free(new);
 }
 void settings_save_fps(void)
 {

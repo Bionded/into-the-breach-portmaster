@@ -545,7 +545,7 @@ static void patch_continue(void)
 
 /* ---- Island map without a stick: the D-pad moves the pointer (idea: 0xAda.3's port) ----
  * The game asks for its stick through two small functions, and through a third whether a button is the D-pad's. Only the
- * island map's calls are redirected; everywhere else the D-pad stays a D-pad. ITB_DPAD_CURSOR=1 switches it on. */
+ * island map's calls are redirected; everywhere else the D-pad stays a D-pad. The setting "sticks" switches it on. */
 struct axis { float x, y; };
 struct joy { float pad[2], x, y; };
 
@@ -628,8 +628,15 @@ int itb_sdl_init(Uint32 flags)
 	return r && (flags & SDL_INIT_AUDIO) ? real(flags & ~(Uint32)SDL_INIT_AUDIO) : r;
 }
 
+/* Before the game's first line: it reads its settings.lua before it opens the window. */
+__attribute__((constructor)) static void init_settings(void)
+{
+	settings_load();
+	settings_game();
+}
+
 /* ITB_GLES=1: the context behind gl4es must be GLES 2. The game's code is in memory by now and nothing is drawn yet, so
- * this is also the place for all changes to it. The settings come before pace_init and scale_window, which use them. */
+ * this is also the place for all changes to it. */
 SDL_Window *itb_create_window(const char *, int, int, int, int, Uint32) __asm__("SDL_CreateWindow");
 SDL_Window *itb_create_window(const char *t, int x, int y, int w, int h, Uint32 f)
 {
@@ -643,10 +650,9 @@ SDL_Window *itb_create_window(const char *t, int x, int y, int w, int h, Uint32 
 	LOG("window %dx%d flags %x\n", w, h, f);
 	static int patched;
 	if (!patched++) {
-		if (getenv("ITB_DPAD_CURSOR")) patch_map_cursor();
+		if (!settings_has_sticks()) patch_map_cursor();
 		patch_continue();
 		fonts_init();
-		settings_load();
 		pace_init();
 	}
 	scale_window(&x, &y, &w, &h, &f);
