@@ -27,6 +27,7 @@
 #include <unistd.h>
 #include <SDL2/SDL.h>
 #include "fonts.h"
+#include "init.h"
 #include "pace.h"
 #include "scale.h"
 #include "settings.h"
@@ -616,16 +617,14 @@ static void patch_map_speed(void)
 
 /* ---- SDL2: mapped to this library too, everything not defined here is the real SDL2 ---- */
 
-/* The game stops if SDL_Init fails, and that fails as a whole where no sound driver works. Go on without the
- * sound part then; AudioUnitInitialize takes SDL's dummy driver. */
 int itb_sdl_init(Uint32) __asm__("SDL_Init");
 int itb_sdl_init(Uint32 flags)
 {
 	static int (*real)(Uint32);
 	if (!real) real = (int (*)(Uint32))next_sym("SDL_Init");
-	int r = real(flags);
-	LOG("SDL_Init %x: %d %s\n", flags, r, r ? SDL_GetError() : "");
-	return r && (flags & SDL_INIT_AUDIO) ? real(flags & ~(Uint32)SDL_INIT_AUDIO) : r;
+	int r = init_sdl(real, SDL_GetError, flags);
+	LOG("SDL_Init %x: %d\n", flags, r);
+	return r;
 }
 
 /* Before the game's first line: it reads its settings.lua before it opens the window. */

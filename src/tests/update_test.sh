@@ -22,7 +22,7 @@ ${CC:-gcc} -Wall -I"$HERE/.." -o "$W/game" "$W/game.c" "$HERE/../settings.c" || 
 
 mkdir -p "$W/xdg/PortMaster"; : >"$W/xdg/PortMaster/libgl_default.txt"
 cat >"$W/xdg/PortMaster/control.txt" <<EOF
-directory="${W#/}/roms"; CFW_NAME=knulli; ESUDO=; GPTOKEYB2=true; ANALOG_STICKS=2
+directory="${W#/}/roms"; CFW_NAME=knulli; ESUDO=; GPTOKEYB2=true; ANALOG_STICKS=\${FOUND_STICKS:-2}
 get_controls() { sdl_controllerconfig=0,pad,a:b0,b:b1,; }
 pm_message() { : PortMasterDialog; echo "MESSAGE: \$1"; }
 pm_platform_helper() { :; }
@@ -48,8 +48,9 @@ update() { # <confirm_button of 1.2.93> <dpad_pointer of 1.2.93> <one tile per p
 files() { (cd "$G/gamedata" && find . -type f ! -name 'PUT_*' -exec sha256sum {} + | sort); }
 line() { grep "^$1=" "$G/conf/port_settings.txt"; }
 
-while read -r confirm dpad tile sticks has after; do
-	update "$confirm" "$dpad" "$tile"; n="confirm_button=$confirm, dpad_pointer=$dpad, tiles $tile"
+while read -r confirm dpad tile sticks has after found; do
+	export FOUND_STICKS=$found
+	update "$confirm" "$dpad" "$tile"; n="confirm_button=$confirm, dpad_pointer=$dpad, tiles $tile, $found sticks found"
 	is "$n: the game starts with the settings" "$(grep ^GAME <<<"$OUT")" "GAME: fps 30, swapped 0, sticks $has"
 	is "$n: in the file" "$(line confirm_button) $(line sticks) $(line dpad_pointer)" "confirm_button=standard sticks=$sticks "
 	is "$n: the others stay" "$(head -2 "$G/conf/port_settings.txt" | xargs) $(line pointer_speed)" "# mine fps=30 pointer_speed=2"
@@ -60,9 +61,12 @@ while read -r confirm dpad tile sticks has after; do
 	is "$n: one README, no files of 1.2.93" "$(cd "$G" && ls README.md intothebreach.md conf/settings_screen_shown conf/gamecontrollerdb.txt 2>/dev/null | xargs)" README.md
 	start; is "$n: the next start has no screen" "$(grep -c ^SCREEN <<<"$OUT")" 0
 done <<'EOF'
-right on 1 off 0 1
-right on 0 off 0 1
-bottom off 0 on 1 0
-auto auto 1 auto 1 1
+right on 1 off 0 1 2
+right on 0 off 0 1 2
+bottom off 0 on 1 0 2
+bottom off 1 on 1 1 2
+bottom off 1 on 1 0 0
+auto auto 1 auto 1 1 2
+auto auto 1 auto 0 1 0
 EOF
 exit $bad

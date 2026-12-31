@@ -10,7 +10,7 @@ CC="${CC:-gcc} -O2 -Wall -Wextra -Werror"
 skip() { echo "skipped: $1"; [ -z "$NO_SKIP" ] || bad=1; }
 start() { local name=$1; shift; ("$@" >"$W/$name.out" 2>&1; echo $? >"$W/$name.rc") & }
 
-for t in fonts pace scale settings; do
+for t in fonts init pace scale settings; do
 	$CC -D${t^^}_TEST -o "$W/$t" ${t}_test.c && start $t "$W/$t" || bad=1
 done
 if [ -f "$STB/stb_truetype.h" ] && [ -f "$FONTS/DejaVuSansCondensed.ttf" ]; then

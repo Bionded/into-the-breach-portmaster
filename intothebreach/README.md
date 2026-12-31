@@ -91,7 +91,8 @@ least a quarter larger: at 1920x1080, text is 1.5 times as large. `large` does i
 
 ## Known limitations
 
-- **Tested** on the Anbernic RG35XX SP and the GKD Pixel 2 with KNULLI, the TrimUI Brick with muOS and the Mangmi Air X with ROCKNIX. Other handhelds may work.
+- **Tested** on the Anbernic RG35XX SP and the GKD Pixel 2 with KNULLI, the TrimUI Brick with muOS and the Mangmi Air X with ROCKNIX.
+  A player tested the TrimUI Brick Pro with NXRedux 2.5.1. Other handhelds may work.
 - **Speed:** in the missions I tried, the Mangmi Air X held 60 frames per second, the TrimUI Brick ran at 51-60, the RG35XX SP at 57-60 (47-54 in rain) and the GKD Pixel 2
   at 20-32 (18-22 in rain). `fps=30` was steady on the TrimUI Brick and the RG35XX SP, but the GKD Pixel 2 does not always reach 30.
 - **Game version:** made for 1.2.93. Other versions start after a warning, but without the port's in-game changes. For example, the D-pad may not move the pointer.

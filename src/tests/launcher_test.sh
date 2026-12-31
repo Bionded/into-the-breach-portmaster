@@ -68,7 +68,9 @@ run muOS 2 untested 1 "Resource Preload"
 has "1 is English too: stays" "$SETTINGS" '["language"] = 1,'
 run muOS 2 untested 11
 has "no log of a last start: stays" "$SETTINGS" '["language"] = 11,'
-run muOS 2 untested 11 "" 'pkill -f "bash ./itb_exit"; exec tail -f /dev/null'
+# The game ends the stand-in itself, as Select + Start would. Without pkill: not every test system has procps.
+LEAVE='n=0; while [ $n -lt 50 ]; do for p in /proc/[0-9]*; do case "$(tr "\0" " " <$p/cmdline)" in *"bash ./itb_exit "*) kill ${p#/proc/}; n=99;; esac; done 2>/dev/null; n=$((n+1)); sleep 0.1; done; exec tail -f /dev/null'
+run muOS 2 untested 11 "" "$LEAVE"
 has "player leaves while loading: not a failed start" "[$LOG]" "[none]"
 
 # Buttons and sticks are the port's own work: the launcher passes on what PortMaster found, on every firmware.

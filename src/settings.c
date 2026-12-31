@@ -288,6 +288,12 @@ void settings_save(const char *name, const char *value)
 	if (all && strcmp(all, old)) write_all(path, all);
 	free(old); free(all);
 }
+/* 1.2.93 kept no note of what it wrote. If the player says No, 0 is only the game's default. If they say Yes and none are
+ * found, 1 is from the port. -1: not known, what is there counts as the player's choice. */
+static int tile_without_note(enum sticks setting, int found)
+{
+	return setting == STICKS_OFF ? 0 : setting == STICKS_ON && !found ? 1 : -1;
+}
 void settings_game(void)
 {
 	const char *home = getenv("MACHISMO_HOME");
@@ -303,8 +309,7 @@ void settings_game(void)
 	}
 	char *old = read_all(mark), *lua = read_all(path);
 	int before = old && (*old == '0' || *old == '1') ? *old - '0' : -1, last = before;
-	/* 1.2.93 kept no such note. Where the player says that there are no sticks, 0 is only the game's default. */
-	if (last < 0 && settings.sticks == STICKS_OFF) last = 0;
+	if (last < 0) last = tile_without_note(settings.sticks, sticks_found());
 	char *new = lua ? settings_tile(lua, want, &last) : NULL;
 	if ((!new || write_all(path, new)) && last != before) write_all(mark, last ? "1\n" : "0\n");
 	free(old); free(lua); free(new);

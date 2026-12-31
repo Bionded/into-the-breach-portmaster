@@ -16,7 +16,7 @@ The normal installation is in the [README](intothebreach/README.md#install). Thi
 - In a card reader, KNULLI's `/userdata` is the drive `SHARE`.
 - On muOS, use `ports` at the top level of the card, not `ROMS/Ports`.
 - With a second SD card, muOS uses `/mnt/sdcard` and ArkOS uses `/roms2`.
-- I have tested KNULLI, muOS and ROCKNIX only.
+- I have tested KNULLI, muOS and ROCKNIX only. A player tested NXRedux 2.5.1 on the TrimUI Brick Pro, see [Manual installation](#manual-installation).
 
 ## Manual installation
 
@@ -26,6 +26,8 @@ Use this for **KNULLI without Wi-Fi**, or if PortMaster does not install the zip
 2. Turn the handheld off and put its SD card into your computer. **If Windows offers to format the card, choose Cancel.**
 3. Unpack `intothebreach.zip`. Copy `Into the Breach.sh` and the `intothebreach` folder to your `ports` folder (KNULLI: `roms/ports` on `SHARE`).
    On muOS, `Into the Breach.sh` goes into `ROMS/Ports` and the `intothebreach` folder into `ports`.
+   On NXRedux, which has no `autoinstall`, `Into the Breach.sh` goes into `Roms/Ports (PORTS)` and the `intothebreach` folder into `Roms/Ports (PORTS)/.ports`.
+   The folder for `Into the Breach.app` is then `Roms/Ports (PORTS)/.ports/intothebreach/gamedata`.
 4. Copy `Into the Breach.app` to `intothebreach/gamedata`, eject the card and start the handheld.
 
 If Windows cannot open `SHARE`, assign it a drive letter in Disk Management. If it is formatted as ext4, you need a Linux computer.

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.93-3
+
+- Fixed: on firmwares whose SDL2 has no sensor support, such as NXRedux on the TrimUI Brick Pro, the game closed right after the settings screen
+- Fixed: after an update from 1.2.93 on a handheld without sticks, the D-pad now jumps between units in missions if "Analog sticks" is set to Yes
+- If SDL cannot start, the reason is now always in `error.txt`
+
 ## 1.2.93-2
 
 **If you update from 1.2.93:** the settings screen opens once more, because two settings have changed. Your saves, game files and other settings are kept.
