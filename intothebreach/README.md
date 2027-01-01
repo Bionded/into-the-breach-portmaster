@@ -72,7 +72,7 @@ Most settings are in the game's own Options menu. The port adds its own settings
 - "Confirm button": press the button you want to use to confirm. On this screen, both the bottom and the right button always work.
 - "Analog sticks" shows what your system reports. Choose No if the D-pad should move the pointer. The GKD Pixel 2 has no sticks but reports some, so set it to No there.
 
-The same settings are in the text file `ports/intothebreach/conf/port_settings.txt`. Changes to the file take effect the next time you start the game, and any comments you add are kept.
+The same settings, and `audio_buffer`, are in the text file `ports/intothebreach/conf/port_settings.txt`. Changes to the file take effect the next time you start the game, and any comments you add are kept.
 The first column shows the defaults, which are also used if a value is not valid.
 
 | Line | Values | What it does |
@@ -84,16 +84,20 @@ The first column shows the defaults, which are also used if a value is not valid
 | `fps_position=7` | `1` to `9` except `5` | Where that number appears, laid out like a number pad: `7` is the top left, `3` the bottom right. In the corners it can cover buttons or text; `6` covers the least |
 | `pointer_speed=auto` | `auto`, or `0.5` to `3` | Pointer speed on the maps. `1` is the game's own speed. `auto` is 1.25 on large screens where the image is enlarged, and 1 on all others |
 | `text=auto` | `auto`, `large`, `normal` | Size of text and panels, see below. The settings screen only shows this if it makes a difference on your screen |
+| `audio_buffer=2048` | `1024`, `2048`, `4096` | Sound buffer in samples. Larger helps if the sound stutters, but sounds come a little later. Only in this file, not on the settings screen |
 
 **Text size:** the game does not enlarge its text on large screens, so the port can render at a lower resolution and enlarge the image. `auto` does this if text becomes at
 least a quarter larger: at 1920x1080, text is 1.5 times as large. `large` does it on every screen larger than the game needs, and `normal` never does. On small screens, such as
 640x480, the image is already scaled down to fit, so text cannot be made larger this way. The game's own "Larger Fonts" option works with all three.
 
+**If the sound stutters,** set `audio_buffer=4096` in that file and start the game again. Some firmwares, such as NXRedux on the TrimUI Brick, always use their own buffer size, and the setting changes nothing there.
+The line `sound received` in `error.txt` shows the size in use. If the sound still stutters, please [send the logs](../INSTALL.md#logs-to-send).
+
 ## Known limitations
 
-- **Tested** on the Anbernic RG35XX SP and the GKD Pixel 2 with KNULLI, the TrimUI Brick with muOS and the Mangmi Air X with ROCKNIX.
+- **Tested** on the Anbernic RG35XX SP and the GKD Pixel 2 with KNULLI, the TrimUI Brick with muOS and NXRedux 2.5.1, and the Mangmi Air X with ROCKNIX.
   A player tested the TrimUI Brick Pro with NXRedux 2.5.1. Other handhelds may work.
-- **Speed:** in the missions I tried, the Mangmi Air X held 60 frames per second, the TrimUI Brick ran at 51-60, the RG35XX SP at 57-60 (47-54 in rain) and the GKD Pixel 2
+- **Speed:** in the missions I tried, the Mangmi Air X held 60 frames per second, the TrimUI Brick ran at 51-60 (47-55 with NXRedux), the RG35XX SP at 57-60 (47-54 in rain) and the GKD Pixel 2
   at 20-32 (18-22 in rain). `fps=30` was steady on the TrimUI Brick and the RG35XX SP, but the GKD Pixel 2 does not always reach 30.
 - **Game version:** made for 1.2.93. Other versions start after a warning, but without the port's in-game changes. For example, the D-pad may not move the pointer.
 - **Saves:** "Continue" removes the saved run until the game saves again. The port keeps a copy and restores it at the next start if the game crashed or the battery ran out.

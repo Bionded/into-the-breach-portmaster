@@ -51,7 +51,8 @@ Open an issue with your handheld, your firmware, what happened and the [log file
 Building needs an x86_64 computer with Docker, zip, python3 and an internet connection. The tests need gcc, stb_truetype and the DejaVu fonts (`libstb-dev` and `fonts-dejavu-extra` on Debian and Ubuntu).
 `src/tests/build.sh` builds one more test, which only runs on arm64.
 
-For debugging, set these in the launcher: `ITB_SHIM_LOG=1` logs what the game requests, `ITB_FRAMES=60` logs frame times, `ITB_FONT_LOG=1` logs font memory, `ITB_DRAW=<w>x<h>` sets the rendering
+The debug log is on for now: what the game requests, sound and video drivers, C++ exceptions and Lua errors go to the game's `error.txt`. `ITB_SHIM_LOG=0` in the launcher turns it off, and
+`LOG_BY_DEFAULT` in [`log.h`](src/log.h) sets the default. For more, set these in the launcher: `ITB_FRAMES=60` logs frame times, `ITB_FONT_LOG=1` logs font memory, `ITB_DRAW=<w>x<h>` sets the rendering
 resolution, and `ITB_NO_FBO=1` turns off the framebuffer object.
 
 ## How it works
@@ -60,6 +61,7 @@ resolution, and `ITB_NO_FBO=1` turns off the framebuffer object.
 - [machismo](https://github.com/bmdhacks/machismo) loads the macOS program into a Linux process. [`dylib_map.conf`](src/dylib_map.conf) maps Apple's libraries to Linux ones.
 - [`itb_macos_shim.c`](src/itb_macos_shim.c) fills the gaps: threads, character tables, sound through SDL2, and a [stand-in for Steam's library](#what-the-steam-stand-in-does).
 - [`init.c`](src/init.c) starts SDL without the parts a firmware lacks.
+- [`sound.c`](src/sound.c) opens the sound device with the buffer from the settings, and logs what the firmware gives and whether sound came too late.
 - [`scale.c`](src/scale.c) scales the image to the screen, [`pace.c`](src/pace.c) limits the frame rate, and [`fonts.c`](src/fonts.c) loads fonts on demand to save memory.
 - [`input.c`](src/input.c) swaps the face buttons if the player wants that, and makes the menu button the stick click on handhelds without sticks.
 - [`itb_settings.c`](src/itb_settings.c) is the settings screen, and [`settings.c`](src/settings.c) reads and writes the settings file.

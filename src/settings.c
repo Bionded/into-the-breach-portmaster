@@ -11,7 +11,7 @@
 #include <unistd.h>
 #include "settings.h"
 
-struct settings settings = { .fps = 60, .fps_position = 7 };
+struct settings settings = { .fps = 60, .fps_position = 7, .audio_buffer = 2048 };
 
 static const struct { const char *name, *line; } known[] = {
 	{ "fps",
@@ -43,6 +43,10 @@ static const struct { const char *name, *line; } known[] = {
 	  "# Does the handheld have analog sticks: on, off, or auto (what the system reports).\n"
 	  "# Use off if the D-pad should move the pointer on the maps. Restart the game after a change.\n"
 	  "sticks=auto\n" },
+	{ "audio_buffer",
+	  "# Sound buffer in samples: 1024, 2048 or 4096. Larger helps if the sound stutters, but sounds come a little later.\n"
+	  "# Restart the game after a change.\n"
+	  "audio_buffer=2048\n" },
 };
 enum { KNOWN = sizeof known / sizeof *known };
 
@@ -73,7 +77,7 @@ static double number(const char *s)
 
 void settings_parse(const char *file, struct settings *s)
 {
-	*s = (struct settings){ .fps = 60, .fps_position = 7 };
+	*s = (struct settings){ .fps = 60, .fps_position = 7, .audio_buffer = 2048 };
 	for (const char *p = file; *p; p = next_line(p)) {
 		for (int i = 0; i < KNOWN; i++) {
 			const char *v = value_of(p, known[i].name);
@@ -102,6 +106,9 @@ void settings_parse(const char *file, struct settings *s)
 			} else if (i == 5) {
 				s->swapped = !strcasecmp(w, "swapped");
 				ok = s->swapped || !strcasecmp(w, "standard");
+			} else if (i == 7) {
+				ok = !strcmp(w, "1024") || !strcmp(w, "2048") || !strcmp(w, "4096");
+				s->audio_buffer = ok ? atoi(w) : 2048;
 			} else {
 				s->sticks = !strcasecmp(w, "on") ? STICKS_ON : !strcasecmp(w, "off") ? STICKS_OFF : STICKS_AUTO;
 				ok = s->sticks != STICKS_AUTO || !strcasecmp(w, "auto");

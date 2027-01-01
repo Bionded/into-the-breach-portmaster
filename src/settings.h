@@ -11,6 +11,7 @@ struct settings {
 	int fps_position; /* its place, as on a number pad: 7 is the top left; never 5 */
 	int swapped;   /* 1: A and B change places, X and Y too (input.c) */
 	enum sticks sticks; /* has the handheld analog sticks? */
+	int audio_buffer; /* samples: 1024, 2048 or 4096 */
 };
 extern struct settings settings;
 /* Reads the file named by ITB_SETTINGS and adds the lines it lacks. */

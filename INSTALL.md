@@ -16,7 +16,7 @@ The normal installation is in the [README](intothebreach/README.md#install). Thi
 - In a card reader, KNULLI's `/userdata` is the drive `SHARE`.
 - On muOS, use `ports` at the top level of the card, not `ROMS/Ports`.
 - With a second SD card, muOS uses `/mnt/sdcard` and ArkOS uses `/roms2`.
-- I have tested KNULLI, muOS and ROCKNIX only. A player tested NXRedux 2.5.1 on the TrimUI Brick Pro, see [Manual installation](#manual-installation).
+- I have tested KNULLI, muOS, ROCKNIX and, on the TrimUI Brick, NXRedux 2.5.1. A player tested NXRedux on the TrimUI Brick Pro. For NXRedux, see [Manual installation](#manual-installation).
 
 ## Manual installation
 
@@ -52,6 +52,7 @@ If the console does not open, try `steam://nav/console`. If Steam refuses the do
 | The wrong button confirms | Hold R2 while the port starts and press the button you want on the line "Confirm button" |
 | The pointer does not move on the island map (GKD Pixel 2 and other handhelds without sticks) | Hold R2 while the port starts and set "Analog sticks" to No |
 | The game is slow or uneven | Set "Frame limit" to 30. This makes it steadier, not faster |
+| The sound stutters | Set `audio_buffer=4096` in `ports/intothebreach/conf/port_settings.txt` and start the game again. Sounds then come a little later. Some firmwares, such as NXRedux, ignore this: the line `sound received` in `error.txt` shows the size in use. If it still stutters, send the [logs](#logs-to-send) |
 | The image is sideways (GKD Pixel 2) | Update KNULLI to Scarab (2026-05) or newer |
 
 ## Logs to send
@@ -59,8 +60,11 @@ If the console does not open, try `steam://nav/console`. If Steam refuses the do
 Copy these **before you start the game again**, because each start empties `log.txt`:
 
 1. `ports/intothebreach/log.txt`
-2. `error.txt` and `log.txt` in `ports/intothebreach/conf/Library/Application Support/IntoTheBreach`
+2. `error.txt` and `log.txt` in `ports/intothebreach/conf/Library/Application Support/IntoTheBreach`. `error.txt` holds the port's debug log
 3. The file starting with `device_info_`: in `system` on `SHARE` (KNULLI), `/storage` (ROCKNIX) or `/root` (muOS)
+
+The debug log is on by default for now and stays small. It names the sound and video drivers, what the game asks the system for, and errors. Besides folders on the card it holds nothing about you.
+To turn it off, add the line `export ITB_SHIM_LOG=0` to `Into the Breach.sh`, below the line that starts with `export ITB_SETTINGS`.
 
 ## Update or remove
 

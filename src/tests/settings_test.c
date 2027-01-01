@@ -52,16 +52,16 @@ int main(void)
 	same("lines missing: confirm_button is added", settings_complete(want), all);
 	snprintf(want, sizeof want, "%s%s%s%s%s%s", known[0].line, known[1].line, known[2].line, known[3].line, known[4].line, known[5].line);
 	same("lines missing: sticks is added", settings_complete(want), all);
-	snprintf(want, sizeof want, "confirm_button=swapped\n%s%s%s%s%s%s", known[0].line, known[1].line, known[2].line, known[3].line, known[4].line, known[6].line);
+	snprintf(want, sizeof want, "confirm_button=swapped\n%s%s%s%s%s%s%s", known[0].line, known[1].line, known[2].line, known[3].line, known[4].line, known[6].line, known[7].line);
 	same("own confirm_button stays", settings_complete(want), want);
 	same("lines missing: show_fps=on stays", settings_complete("fps=30\npointer_speed=2\ntext=large\nshow_fps=on\n"),
-	     strcat(strcat(strcat(strcpy(want, "fps=30\npointer_speed=2\ntext=large\nshow_fps=on\n"), known[4].line), known[5].line), known[6].line));
+	     strcat(strcat(strcat(strcat(strcpy(want, "fps=30\npointer_speed=2\ntext=large\nshow_fps=on\n"), known[4].line), known[5].line), known[6].line), known[7].line));
 	/* a file with only the first line */
 	const char *own = "# Frames per second: 30 (saves battery), 60 or off. In the game: hold L1 and R1 and press Select.\nfps=30\n";
-	snprintf(want, sizeof want, "%s%s%s%s%s%s%s", own, known[1].line, known[2].line, known[3].line, known[4].line, known[5].line, known[6].line);
+	snprintf(want, sizeof want, "%s%s%s%s%s%s%s%s", own, known[1].line, known[2].line, known[3].line, known[4].line, known[5].line, known[6].line, known[7].line);
 	same("lines missing: they are added, own fps stays", settings_complete(own), want);
 	is(want, 30, 0, TEXT_AUTO, 0);
-	snprintf(want, sizeof want, "fps=off\n%s%s%s%s%s%s", known[1].line, known[2].line, known[3].line, known[4].line, known[5].line, known[6].line);
+	snprintf(want, sizeof want, "fps=off\n%s%s%s%s%s%s%s", known[1].line, known[2].line, known[3].line, known[4].line, known[5].line, known[6].line, known[7].line);
 	same("no line end at the end", settings_complete("fps=off"), want);
 	same("fps: the rest stays", settings_with("# mine\nfps=60\n\ntext=large\n#end", "fps", "off"), "# mine\nfps=off\n\ntext=large\n#end");
 	same("fps: Windows line ends", settings_with("text=large\r\nfps=60\r\nx\r\n", "fps", "30"), "text=large\r\nfps=30\r\nx\r\n");
@@ -80,6 +80,27 @@ int main(void)
 	settings_parse("sticks=off\r\n", &c); bad |= c.sticks != STICKS_OFF;
 	settings_parse("sticks=2\n", &c); bad |= c.sticks != STICKS_AUTO;
 	if (bad) puts("FAILED: confirm_button or sticks");
+
+	/* the sound buffer */
+	static const struct { const char *file; int samples; } sound[] = { { "", 2048 }, { "audio_buffer=1024\n", 1024 }, { "audio_buffer=2048\n", 2048 },
+		{ " audio_buffer = 4096 # mine\r\n", 4096 }, { "audio_buffer=512\n", 2048 }, { "audio_buffer=8192\n", 2048 }, { "audio_buffer=3000\n", 2048 }, { "audio_buffer=-1024\n", 2048 },
+		{ "audio_buffer=1024x\n", 2048 }, { "audio_buffer=01024\n", 2048 }, { "audio_buffer=\n", 2048 }, { "audio_buffer=auto\n", 2048 }, { "#audio_buffer=1024\n", 2048 } };
+	for (size_t i = 0; i < sizeof sound / sizeof *sound; i++) {
+		settings_parse(sound[i].file, &c);
+		int ok = c.audio_buffer == sound[i].samples;
+		printf("%s: \"%.30s\": buffer %d\n", ok ? "ok" : "FAILED", sound[i].file, c.audio_buffer); bad |= !ok;
+	}
+	if (settings.audio_buffer != 2048) { puts("FAILED: the buffer without a settings file"); bad = 1; }
+	/* a file as 1.2.93-3 writes it, and one with the player's changes */
+	snprintf(want, sizeof want, "%s%s%s%s%s%s%s", known[0].line, known[1].line, known[2].line, known[3].line, known[4].line, known[5].line, known[6].line);
+	for (int i = 0; i < 2; i++) {
+		char file[4096], now[8192];
+		snprintf(file, sizeof file, "%s%s", want, i ? "\r\n# my own note\r\n  fps = 30 # mine\r\nunknown=1\n\n" : "");
+		snprintf(now, sizeof now, "%s# Sound buffer in samples: 1024, 2048 or 4096. Larger helps if the sound stutters, but sounds come a little later.\n"
+		         "# Restart the game after a change.\naudio_buffer=2048\n", file);
+		same(i ? "1.2.93-3, own lines: only audio_buffer is added" : "1.2.93-3: only audio_buffer is added", settings_complete(file), now);
+		same("and stays then", settings_complete(now), now);
+	}
 
 	/* what is detected counts only for auto */
 	static const struct { const char *found; int sticks; } detected[] = { { NULL, 1 }, { "", 1 }, { "0", 0 }, { "1", 1 }, { "2", 1 }, { "-1", 0 }, { "x", 1 } };
@@ -107,7 +128,7 @@ int main(void)
 		snprintf(lines, sizeof lines, old_confirm, was[i][0], was[i][1]);
 		snprintf(file, sizeof file, "# mine\n%s%s%s%s%s%s", known[0].line, known[1].line, known[2].line, known[3].line, known[4].line, lines);
 		snprintf(lines, sizeof lines, "%.*s%s\n", (int)(strlen(known[6].line) - 5), known[6].line, was[i][2]);
-		snprintf(want, sizeof want, "# mine\n%s%s%s%s%s%s%s", known[0].line, known[1].line, known[2].line, known[3].line, known[4].line, known[5].line, lines);
+		snprintf(want, sizeof want, "# mine\n%s%s%s%s%s%s%s%s", known[0].line, known[1].line, known[2].line, known[3].line, known[4].line, known[5].line, lines, known[7].line);
 		char *now = settings_complete(file);
 		same("1.2.93: brought up to date", strdup(now), want);
 		same("and stays then", settings_complete(now), now);
@@ -116,9 +137,9 @@ int main(void)
 	snprintf(want, sizeof want, "%s%s%s%s%s", known[0].line, known[1].line, known[2].line, known[3].line, known[4].line);
 	char own_old[4096], own_new[4096];
 	snprintf(own_old, sizeof own_old, "%s\t confirm_button = Right # x\r\n# y\r\n dpad_pointer = On # z\r\ndpad_pointer=off#", want);
-	snprintf(own_new, sizeof own_new, "%s\t confirm_button = standard # x\r\n# y\r\n sticks = on # z\r\nsticks=on#", want);
+	snprintf(own_new, sizeof own_new, "%s\t confirm_button = standard # x\r\n# y\r\n sticks = on # z\r\nsticks=on#\n%s", want, known[7].line);
 	same("1.2.93: own comments, spaces and Windows line ends stay, the last line counts", settings_complete(own_old), own_new);
-	snprintf(own_old, sizeof own_old, "%sconfirm_button=swapped\nsticks=on\ndpad_pointer=on\n", want);
+	snprintf(own_old, sizeof own_old, "%sconfirm_button=swapped\nsticks=on\ndpad_pointer=on\naudio_buffer=4096\n", want);
 	same("sticks is there already: it counts", settings_complete(own_old), own_old);
 
 	/* the game's settings.lua */

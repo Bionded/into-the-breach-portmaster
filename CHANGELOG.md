@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.93-4
+
+- Fixed: gaps in the sound when a firmware fetches much sound at once. The port now takes it from the game in small pieces. On the TrimUI Brick with NXRedux, where the sound stuttered, I measured no more gaps
+- New setting `audio_buffer` in `port_settings.txt`, for sound that stutters: 1024, 2048 or 4096 samples. The default is now 2048, it was 1024 before; on some handhelds sounds come about 0.05 seconds later with it. If the sound still stutters, try 4096. Some firmwares, such as NXRedux, always use their own size; the line `sound received` in `error.txt` shows it. Your other settings are kept
+- The port now writes a debug log to `error.txt` without any change to the launcher, so that the logs you send help at once. It also shows which sound format the firmware uses and whether sound came too late. To turn it off, add `export ITB_SHIM_LOG=0` to the launcher
+
 ## 1.2.93-3
 
 - Fixed: on firmwares whose SDL2 has no sensor support, such as NXRedux on the TrimUI Brick Pro, the game closed right after the settings screen

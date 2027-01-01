@@ -10,7 +10,7 @@
  * of SDL2 audio. It also changes a few calls of the game in memory: "Continue" keeps the save, and the D-pad moves the
  * pointer on the maps.
  *
- * ITB_SHIM_LOG=1 prints what the game asks for, and names its C++ exceptions and Lua errors.
+ * The debug log (log.h) says what the game asks for, and names its C++ exceptions and Lua errors. ITB_SHIM_LOG=0 turns it off.
  */
 #define _GNU_SOURCE
 #include <dlfcn.h>
@@ -28,11 +28,11 @@
 #include <SDL2/SDL.h>
 #include "fonts.h"
 #include "init.h"
+#include "log.h"
 #include "pace.h"
 #include "scale.h"
 #include "settings.h"
-
-#define LOG(...) do { if (getenv("ITB_SHIM_LOG")) dprintf(2, "itb_shim: " __VA_ARGS__); } while (0)
+#include "sound.h"
 
 /* ---- libSystem gaps ---- */
 
@@ -90,6 +90,8 @@ int __darwin_check_fd_set_overflow(int fd, const void *set, int unlimited)
 /* Mach semaphores: the port name is an index into a fixed table. */
 #define MAX_SEMS 1024
 static sem_t *sems[MAX_SEMS];
+static struct { unsigned signals, waits; } sem_count[MAX_SEMS];
+static __thread uint32_t last_signal; /* the semaphore this thread signalled last */
 static pthread_mutex_t sems_lock = PTHREAD_MUTEX_INITIALIZER;
 
 int semaphore_create(uint32_t task, uint32_t *out, int policy, int value)
@@ -101,6 +103,8 @@ int semaphore_create(uint32_t task, uint32_t *out, int policy, int value)
 		if (sems[i]) continue;
 		sems[i] = malloc(sizeof(sem_t));
 		sem_init(sems[i], 0, (unsigned)value);
+		__atomic_store_n(&sem_count[i].signals, 0, __ATOMIC_SEQ_CST);
+		__atomic_store_n(&sem_count[i].waits, 0, __ATOMIC_SEQ_CST);
 		*out = i;
 		ret = 0;
 		break;
@@ -114,16 +118,26 @@ static sem_t *sem_of(uint32_t s) { return s < MAX_SEMS ? sems[s] : NULL; }
 int semaphore_signal(uint32_t s)
 {
 	sem_t *p = sem_of(s);
-	return p && sem_post(p) == 0 ? 0 : 4;
+	if (!p) return 4;
+	__atomic_add_fetch(&sem_count[s].signals, 1, __ATOMIC_SEQ_CST);
+	last_signal = s;
+	return sem_post(p) == 0 ? 0 : 4;
 }
 
 int semaphore_wait(uint32_t s)
 {
 	sem_t *p = sem_of(s);
 	if (!p) return 4;
+	__atomic_add_fetch(&sem_count[s].waits, 1, __ATOMIC_SEQ_CST);
 	while (sem_wait(p) != 0)
 		if (errno != EINTR) return 4;
 	return 0;
+}
+
+/* Has the thread that waits for s done everything it was signalled for, and waits again? */
+static int semaphore_idle(uint32_t s)
+{
+	return (int)(__atomic_load_n(&sem_count[s].waits, __ATOMIC_SEQ_CST) - __atomic_load_n(&sem_count[s].signals, __ATOMIC_SEQ_CST)) > 0;
 }
 
 int semaphore_destroy(uint32_t task, uint32_t s)
@@ -172,9 +186,12 @@ int pthread_attr_setschedparam(pthread_attr_t *a, const struct sched_param *p) {
 
 typedef void (*throw_fn)(void *, void *, void (*)(void *));
 static throw_fn real_throw;
-/* With ITB_SHIM_LOG: name every C++ exception (type_info holds its name at offset 8). */
+/* With the debug log: name every C++ exception (type_info holds its name at offset 8). */
 static void log_throw(void *obj, void *type, void (*dtor)(void *))
 {
+	static int lines;
+	if (lines >= LOG_LINES) real_throw(obj, type, dtor);
+	lines++;
 	uintptr_t n = ((uintptr_t *)type)[1] & ~(1ULL << 63); /* Apple marks non-unique names */
 	fflush(NULL);
 	dprintf(2, "itb_shim: throw %s\n", (const char *)n);
@@ -199,7 +216,7 @@ void *itb_dlsym(void *h, const char *name)
 	void *cxx = dlopen("libc++abi.so.1", RTLD_NOW | RTLD_NOLOAD);
 	void *r = cxx ? real(cxx, name) : NULL;
 	if (!r) r = real(RTLD_DEFAULT, name);
-	if (r && getenv("ITB_SHIM_LOG") && strcmp(name, "__cxa_throw") == 0) { real_throw = (throw_fn)r; r = (void *)log_throw; }
+	if (r && log_on() && strcmp(name, "__cxa_throw") == 0) { real_throw = (throw_fn)r; r = (void *)log_throw; }
 	LOG("dlsym(%ld, %s) = %p\n", (long)h, name, r);
 	return r;
 }
@@ -347,7 +364,7 @@ int AudioObjectGetPropertyData(uint32_t o, const struct addr *a, uint32_t qs, co
 /* ---- AudioUnit: the default output unit, played through SDL2 ---- */
 
 typedef int (*render_fn)(void *ref, uint32_t *flags, const void *ts, uint32_t bus, uint32_t frames, struct buffer_list *io);
-struct unit { SDL_AudioDeviceID dev; struct asbd fmt; render_fn render; void *ref; };
+struct unit { struct sound *out; struct asbd fmt; render_fn render; void *ref; uint32_t mixer; /* wakes FMOD's mixer thread */ };
 
 void *AudioComponentFindNext(void *prev, const void *desc) { (void)desc; return prev ? NULL : (void *)"out"; }
 
@@ -379,40 +396,45 @@ int AudioUnitSetProperty(struct unit *u, uint32_t id, uint32_t scope, uint32_t e
 	return 0;
 }
 
-static void sdl_callback(void *ref, Uint8 *stream, int len)
+static void fill(void *ref, void *out, int bytes)
 {
 	struct unit *u = ref;
-	struct buffer_list l = { 1, { { u->fmt.channels, (uint32_t)len, stream } } };
+	struct buffer_list l = { 1, { { u->fmt.channels, (uint32_t)bytes, out } } };
 	uint32_t flags = 0;
 	uint64_t ts[8] = { 0 };
-	memset(stream, 0, (size_t)len);
-	if (u->render) u->render(u->ref, &flags, ts, 0, (uint32_t)len / u->fmt.bpf, &l);
+	memset(out, 0, (size_t)bytes);
+	if (!u->render) return;
+	last_signal = 0;
+	u->render(u->ref, &flags, ts, 0, (uint32_t)bytes / u->fmt.bpf, &l);
+	if (last_signal) u->mixer = last_signal;
+}
+static int mixer_ready(void *ref)
+{
+	struct unit *u = ref;
+	return !u->mixer || semaphore_idle(u->mixer);
+}
+
+static struct sound *open_unit(struct unit *u)
+{
+	u->mixer = 0;
+	return sound_open((int)u->fmt.rate, (int)u->fmt.channels, (int)u->fmt.bits, (struct source){ fill, mixer_ready, u });
 }
 
 int AudioUnitInitialize(struct unit *u)
 {
-	SDL_AudioSpec want = { 0 }, have;
-	want.freq = (int)u->fmt.rate;
-	want.format = u->fmt.bits == 16 ? AUDIO_S16SYS : AUDIO_F32SYS;
-	want.channels = (Uint8)u->fmt.channels;
-	want.samples = 1024;
-	want.callback = sdl_callback;
-	want.userdata = u;
-	if (SDL_InitSubSystem(SDL_INIT_AUDIO) == 0) u->dev = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);
-	if (!u->dev) {
+	if (SDL_InitSubSystem(SDL_INIT_AUDIO) == 0) u->out = open_unit(u);
+	if (!u->out) {
 		/* FMOD fails without a device and the game stops. SDL's dummy driver keeps FMOD's clock running. */
 		dprintf(2, "itb_shim: no sound: %s\n", SDL_GetError());
 		SDL_AudioQuit();
-		if (SDL_AudioInit("dummy") == 0) u->dev = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);
+		if (SDL_AudioInit("dummy") == 0) u->out = open_unit(u);
 	}
-	LOG("audio %s: %d Hz, %u ch, %u bit, dev %u %s\n", SDL_GetCurrentAudioDriver(), want.freq,
-	    want.channels, u->fmt.bits, u->dev, u->dev ? "" : SDL_GetError());
-	return u->dev ? 0 : -1;
+	return u->out ? 0 : -1;
 }
 
-int AudioOutputUnitStart(struct unit *u) { SDL_PauseAudioDevice(u->dev, 0); return 0; }
-int AudioOutputUnitStop(struct unit *u) { SDL_PauseAudioDevice(u->dev, 1); return 0; }
-int AudioUnitUninitialize(struct unit *u) { if (u->dev) SDL_CloseAudioDevice(u->dev); u->dev = 0; return 0; }
+int AudioOutputUnitStart(struct unit *u) { sound_pause(u->out, 0); return 0; }
+int AudioOutputUnitStop(struct unit *u) { sound_pause(u->out, 1); return 0; }
+int AudioUnitUninitialize(struct unit *u) { sound_close(u->out); u->out = NULL; return 0; }
 int AudioComponentInstanceDispose(struct unit *u) { (void)u; return 0; } /* FMOD may dispose twice after an error */
 int AudioUnitRender(void) { return -1; } /* recording only */
 
@@ -623,7 +645,10 @@ int itb_sdl_init(Uint32 flags)
 	static int (*real)(Uint32);
 	if (!real) real = (int (*)(Uint32))next_sym("SDL_Init");
 	int r = init_sdl(real, SDL_GetError, flags);
-	LOG("SDL_Init %x: %d\n", flags, r);
+	SDL_version v;
+	SDL_GetVersion(&v);
+	const char *video = SDL_GetCurrentVideoDriver();
+	LOG("SDL_Init %x: %d, SDL %d.%d.%d, video driver %s\n", flags, r, v.major, v.minor, v.patch, video ? video : "none");
 	return r;
 }
 
